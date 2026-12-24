@@ -215,7 +215,9 @@ void App::confirmDialog() {
     for (size_t i = size_t(offset / 24); i < shown && float(i) * 24 - offset < list.h; ++i) {
         const float ly = list.y + 6 + float(i) * 24 - offset;
         g.text(formatSize(session.tree(p.refs[i]).node(p.refs[i].node).alloc), {list.x + list.w - 104, ly, 86, 24}, Font::Small, ui.theme->dim, Align::Right);
-        g.text(p.items[i].path, {list.x + 12, ly, list.w - 124, 24}, Font::Small, ui.theme->text);
+        const RectF where{list.x + 12, ly, list.w - 124, 24};
+        g.path(p.items[i].path, where, Font::Small, ui.theme->text);
+        if (ui.hover(where)) ui.tooltip(p.items[i].path);
     }
     ui.endScroll();
     const RectF option{r.x, bottom - 78, r.w, 26};
@@ -264,7 +266,7 @@ void App::reportDialog() {
         const float offset = ui.beginScroll(idOf("skipped"), list, float(p.skipped.size()) * 40, dialogScroll_);
         for (size_t i = size_t(offset / 40); i < p.skipped.size() && float(i) * 40 - offset < list.h; ++i) {
             const float ly = list.y + float(i) * 40 - offset;
-            g.text(p.skipped[i].first, {list.x, ly, list.w - 16, 20}, Font::Small, ui.theme->text);
+            g.path(p.skipped[i].first, {list.x, ly, list.w - 16, 20}, Font::Small, ui.theme->text);
             g.text(tr(p.skipped[i].second), {list.x, ly + 17, list.w - 16, 18}, Font::Small, ui.theme->dim);
         }
         ui.endScroll();

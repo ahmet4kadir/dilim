@@ -101,6 +101,19 @@ bool isSameOrUnder(std::wstring_view path, std::wstring_view dir) {
     if (dir.empty() || !startsWithIgnoreCase(path, dir)) return false;
     return path.size() == dir.size() || path[dir.size()] == L'\\';
 }
+std::wstring elidePath(std::wstring_view path, const std::function<bool(std::wstring_view)>& fits) {
+    if (fits(path)) return std::wstring(path);
+    const size_t root = path.find(L'\\');
+    if (root != std::wstring_view::npos) {
+        const std::wstring head = std::wstring(path.substr(0, root + 1)) + L"\x2026";
+        for (size_t at = path.find(L'\\', root + 1); at != std::wstring_view::npos; at = path.find(L'\\', at + 1))
+            if (auto s = head + std::wstring(path.substr(at)); fits(s)) return s;
+        path.remove_prefix(path.rfind(L'\\') + 1);
+    }
+    // Not even the name fits: keep its end, where the extension is.
+    while (path.size() > 1 && !fits(L"\x2026" + std::wstring(path))) path.remove_prefix(1);
+    return L"\x2026" + std::wstring(path);
+}
 std::wstring joinPath(std::wstring_view dir, std::wstring_view name) {
     std::wstring r;
     r.reserve(dir.size() + name.size() + 1);

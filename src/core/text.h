@@ -1,5 +1,6 @@
 // String helpers: lossless UTF-16 <-> 8-bit names, case folding, formatting.
 #pragma once
+#include <functional>
 #include "common.h"
 
 namespace dilim {
@@ -21,6 +22,9 @@ bool endsWithIgnoreCase(std::wstring_view s, std::wstring_view suffix);
 
 // Path helpers work on plain "C:\dir\file" strings.
 bool isSameOrUnder(std::wstring_view path, std::wstring_view dir);
+// Shortens a path until fits() accepts it. The middle goes first: what a file
+// is called matters more than the folders on the way to it.
+std::wstring elidePath(std::wstring_view path, const std::function<bool(std::wstring_view)>& fits);
 std::wstring joinPath(std::wstring_view dir, std::wstring_view name);
 std::wstring_view parentPath(std::wstring_view path);
 std::wstring_view fileName(std::wstring_view path);

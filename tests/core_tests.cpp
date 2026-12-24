@@ -8,6 +8,15 @@
 using namespace test;
 
 TEST_SUITE("text") {
+    TEST_CASE("long paths keep the name") {
+        const auto within = [](size_t n) { return [n](std::wstring_view s) { return s.size() <= n; }; };
+        const std::wstring p = L"C:\\Users\\alex\\Videos\\trip.mkv";
+        CHECK(elidePath(p, within(99)) == p);
+        CHECK(elidePath(p, within(23)) == L"C:\\\x2026\\Videos\\trip.mkv");
+        CHECK(elidePath(p, within(15)) == L"C:\\\x2026\\trip.mkv");
+        CHECK(elidePath(p, within(6)) == L"\x2026p.mkv");
+        CHECK(elidePath(p, within(0)).size() == 2);
+    }
     TEST_CASE("names survive the 8-bit round trip, even invalid UTF-16") {
         for (const std::wstring s : {L"plain.txt", L"\x15F\x131k\x00F6l.docx", L"\xD83D\xDE00 emoji", L"\xD800 lone high", L"lone low \xDC00", L""}) {
             CHECK(toWide(toWtf8(s)) == s);

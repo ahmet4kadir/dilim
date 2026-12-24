@@ -46,6 +46,8 @@ public:
     void circle(float x, float y, float radius, Color c);
     // One line, vertically centred, shortened with an ellipsis.
     void text(std::wstring_view s, RectF r, Font f, Color c, Align a = Align::Left);
+    // A path on one line, shortened in the middle.
+    void path(std::wstring_view s, RectF r, Font f, Color c);
     // Wrapped text; returns the height used.
     float paragraph(std::wstring_view s, float x, float y, float width, Font f, Color c, bool draw = true);
     // The app icon as vectors, sharp at any scale. Same drawing as docs/logo.svg.

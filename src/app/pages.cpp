@@ -249,7 +249,7 @@ void App::files(RectF r) {
                 g.icon((n.flags & kCloud) ? icon::Cloud : icon::File, {cell.x, cell.y, 18, cell.h}, categoryColor(n.category));
                 g.text(t.name(ref.node), {cell.x + 26, cell.y, cell.w - 26, cell.h}, Font::Body, ui.theme->text);
                 break;
-            case 1: g.text(t.path(n.parent), cell, Font::Small, ui.theme->dim); break;
+            case 1: g.path(t.path(n.parent), cell, Font::Small, ui.theme->dim); break;
             case 2: g.text(tr(categoryName(n.category)), cell, Font::Small, ui.theme->dim); break;
             case 3: g.text(formatDate(n.mtime), cell, Font::Small, ui.theme->dim, Align::Right); break;
             case 4: g.text(formatDate(t.atime(ref.node)), cell, Font::Small, ui.theme->dim, Align::Right); break;
@@ -412,11 +412,18 @@ void App::cleanup(RectF r) {
                 if (ui.hover(chip)) ui.tooltip((s.usage.lastUsed ? trf(S::LastUsed, {formatDate(s.usage.lastUsed)}) : std::wstring(tr(S::LastUsedUnknown))) + L"\n" + trf(S::BasedOn, {tr(s.usage.evidence)}));
             }
             const float textW = c.w - 62 - buttons;
-            g.text(s.reason.str(), {c.x + 46, c.y + 34, c.w - 62, 20}, Font::Body, ui.theme->text);
             const RectF reason{c.x + 46, c.y + 34, c.w - 62, 20};
+            auto why = s.reason;
+            if (why.id == S::ReasonDuplicate) {
+                why.args[1] = elidePath(s.reason.args[1], [&](std::wstring_view p) {
+                    return g.measure(trf(why.id, {why.args[0], std::wstring(p)}), Font::Body) <= reason.w;
+                });
+            }
+            g.text(why.str(), reason, Font::Body, ui.theme->text);
             if (ui.hover(reason) && g.measure(s.reason.str(), Font::Body) > reason.w) ui.tooltip(s.reason.str());
             const RectF where{c.x + 46, c.y + 54, textW, 20};
-            g.text(s.items.size() > 1 && s.group != Group::Temp ? s.location + L"   (" + trf(S::SeveralPlaces, {formatCount(s.items.size())}) + L")" : s.location, where, Font::Small, ui.theme->dim);
+            if (s.items.size() > 1 && s.group != Group::Temp) g.text(s.location + L"   (" + trf(S::SeveralPlaces, {formatCount(s.items.size())}) + L")", where, Font::Small, ui.theme->dim);
+            else g.path(s.location, where, Font::Small, ui.theme->dim);
             if (ui.hover(where) && ui.in.rightClick == false && s.items.size() > 1) {
                 std::wstring tip;
                 for (size_t n = 0; n < std::min<size_t>(s.items.size(), 10); ++n) tip += (n ? L"\n" : L"") + session.path(s.items[n]);

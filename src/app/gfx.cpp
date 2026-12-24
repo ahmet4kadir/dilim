@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "../core/text.h"
+
 namespace dilim {
 namespace {
 void check(HRESULT hr) {
@@ -87,6 +89,9 @@ void Gfx::text(std::wstring_view s, RectF r, Font f, Color c, Align a) {
     format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     format->SetTextAlignment(a == Align::Left ? DWRITE_TEXT_ALIGNMENT_LEADING : a == Align::Right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_CENTER);
     target_->DrawText(s.data(), static_cast<UINT32>(s.size()), format, dilim::toD2D(r), brush(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+void Gfx::path(std::wstring_view s, RectF r, Font f, Color c) {
+    text(elidePath(s, [&](std::wstring_view x) { return measure(x, f) <= r.w; }), r, f, c);
 }
 float Gfx::paragraph(std::wstring_view s, float x, float y, float width, Font f, Color c, bool draw) {
     auto* format = formats_[int(f)].Get();
