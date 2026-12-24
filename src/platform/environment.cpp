@@ -2,6 +2,7 @@
 
 #include <shellapi.h>
 #include <shlobj.h>
+#include <tlhelp32.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -229,6 +230,21 @@ void loadBam(UsageIndex& index) {
     }
 }
 
+// What runs right now is in use, however it was started.
+void loadRunning(UsageIndex& index) {
+    Handle all(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    if (!all) return;
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    PROCESSENTRY32W e{sizeof e};
+    for (BOOL more = Process32FirstW(all.h, &e); more; more = Process32NextW(all.h, &e)) {
+        Handle p(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID));
+        wchar_t path[1024];
+        DWORD n = 1024;
+        if (p && QueryFullProcessImageNameW(p.h, 0, path, &n)) index.add({path, n}, unixFrom(now), Source::Program);
+    }
+}
+
 // Shortcuts that Explorer drops when a document is opened.
 void loadRecent(UsageIndex& index) {
     const std::wstring dir = knownFolder(FOLDERID_Recent);
@@ -314,6 +330,7 @@ UsageIndex loadUsageIndex() {
     loadUserAssist(index);
     loadBam(index);
     loadRecent(index);
+    loadRunning(index);
     index.finish();
     return index;
 }

@@ -147,10 +147,13 @@ void App::overview(RectF r) {
         if (session.analyzing) {
             g.paragraph(tr(S::Analyzing), right.x + 18, right.y + 50, right.w - 36, Font::Body, ui.theme->dim);
         } else {
-            uint64_t sum = 0;
-            for (int i = 0; i < kGroupCount; ++i) sum += session.groupBytes(Group(i));
-            g.text(formatSize(sum), {right.x + 18, right.y + 40, right.w - 36, 44}, Font::Hero, ui.theme->text);
-            float gy = right.y + 90;
+            // The big number promises only what is easy to replace. Personal
+            // files are listed, but not advertised as free space.
+            const uint64_t easy = session.bytesUpTo(Risk::Low), all = session.bytesUpTo(Risk::High);
+            g.text(formatSize(easy), {right.x + 18, right.y + 40, right.w - 36, 44}, Font::Hero, ui.theme->text);
+            g.text(tr(S::CouldFreeEasy), {right.x + 18, right.y + 84, right.w - 36, 20}, Font::Small, ui.theme->dim);
+            if (all > easy) g.text(trf(S::CouldFreeRest, {formatSize(all - easy)}), {right.x + 18, right.y + 102, right.w - 36, 20}, Font::Small, ui.theme->dim);
+            float gy = right.y + 130;
             for (int i = 0; i < kGroupCount; ++i) {
                 const uint64_t b = session.groupBytes(Group(i));
                 if (!b) continue;

@@ -1,5 +1,6 @@
 // Developer tool: scans from the command line and prints measurements.
-// It only ever reads. Folder names are printed only with --top.
+// It only ever reads. File names are printed only with --top and --suggest.
+#include <objbase.h>
 #include <cstdio>
 #include <thread>
 
@@ -7,6 +8,7 @@
 #include <psapi.h>
 
 #include "../src/core/text.h"
+#include "../src/platform/environment.h"
 #include "../src/platform/scanner.h"
 
 using namespace atlas;
@@ -52,20 +54,48 @@ static void verifySample(const FileTree& t, int wanted) {
            allocDiff, gone, ours / 1073741824.0, theirs / 1073741824.0);
 }
 
+// Prints what the cleanup page would show, plus the biggest unknown types.
+static void printSuggestions(const Forest& forest) {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return;
+    const Protection protection(loadKnownPaths());
+    const UsageIndex usage = loadUsageIndex();
+    const auto apps = loadInstalledApps();
+    printf("\nusage records %zu, installed apps with a folder %zu\n", usage.size(), apps.size());
+    for (const auto* t : forest) printf("access dates alive on %s: %s\n", toWtf8(t->rootPath()).c_str(), accessDatesLookAlive(*t, unixNow()) ? "yes" : "no");
+    const RuleInput in{forest, &protection, &usage, apps, loadBins(forest), unixNow(), 180, nullptr};
+    int group = -1, shown = 0;
+    for (const auto& s : findSuggestions(in)) {
+        if (int(s.group) != group) {
+            group = int(s.group), shown = 0;
+            printf("\n== %s\n", toWtf8(tr(groupName(s.group))).c_str());
+        }
+        if (++shown > 14) continue;
+        printf("%10s  [%s, %s]  %s\n            %s\n", toWtf8(formatSize(s.bytes)).c_str(), toWtf8(tr(riskName(s.risk))).c_str(),
+               toWtf8(tr(confidenceName(s.usage.confidence))).c_str(), toWtf8(s.location).c_str(), toWtf8(s.reason.str()).c_str());
+    }
+    printf("\n== biggest unknown types\n");
+    int n = 0;
+    for (const auto& e : summarizeTypes(forest).extensions)
+        if (e.category == Category::Other && n++ < 40) printf(".%s %s  ", e.extension.c_str(), toWtf8(formatSize(e.bytes)).c_str());
+    printf("\n");
+}
+
 int wmain(int argc, wchar_t** argv) {
     std::vector<std::wstring> roots;
     ScanOptions options;
     int top = 0, verify = 0;
+    bool suggest = false;
     for (int i = 1; i < argc; ++i) {
         const std::wstring_view a = argv[i];
         if (a == L"--fast") options.gentle = false;
         else if (a == L"--no-mft") options.allowMft = false;
+        else if (a == L"--suggest") suggest = true;
         else if (a == L"--verify" && i + 1 < argc) verify = _wtoi(argv[++i]);
         else if (a == L"--top" && i + 1 < argc) top = _wtoi(argv[++i]);
         else if (a.starts_with(L"--")) return printf("unknown option\n"), 2;
         else roots.emplace_back(a);
     }
-    if (roots.empty()) return printf("usage: atlas-cli [--fast] [--no-mft] [--top N] C:\\ [D:\\ ...]\n"), 2;
+    if (roots.empty()) return printf("usage: atlas-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n"), 2;
     exposeCloudPlaceholders();
     printMemory("start");
 
@@ -106,6 +136,11 @@ int wmain(int argc, wchar_t** argv) {
             if (shown++ >= top) break;
             printf("  %10ls  %ls\n", formatSize(t.node(id).alloc).c_str(), t.name(id).c_str());
         }
+    }
+    if (suggest) {
+        Forest forest;
+        for (const auto& r : results) forest.push_back(r.tree.get());
+        printSuggestions(forest);
     }
     return 0;
 }

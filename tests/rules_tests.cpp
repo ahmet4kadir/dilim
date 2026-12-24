@@ -161,6 +161,8 @@ TEST_SUITE("rules") {
         w.d.file(L"code\\shop\\node_modules\\a\\node_modules\\b\\index.js", 90 * M, 5);
         w.d.file(L"code\\api\\api.csproj", 10, 3);
         w.d.file(L"code\\api\\bin\\Debug\\x.dll", 60 * M, 3);
+        w.d.file(L"code\\paused\\paused.csproj", 10, 20);
+        w.d.file(L"code\\paused\\obj\\x.dll", 60 * M, 20);
         w.d.file(L"code\\rust\\Cargo.toml", 10, 90);
         w.d.file(L"code\\rust\\target\\debug\\x", 300 * M, 90);
         w.d.file(L"photos\\bin\\x.raw", 60 * M, 3);                       // just a folder called bin
@@ -175,8 +177,9 @@ TEST_SUITE("rules") {
         CHECK(modules->bytes == 290 * M);
         CHECK(modules->risk == Risk::Low);
         CHECK(modules->reason.args[1] == L"200");  // age of the project, not of the packages
-        REQUIRE(w.at(L"D:\\code\\api\\bin"));
-        CHECK(w.at(L"D:\\code\\api\\bin")->risk == Risk::Medium);  // still being worked on
+        CHECK_FALSE(w.at(L"D:\\code\\api\\bin"));  // being worked on
+        REQUIRE(w.at(L"D:\\code\\paused\\obj"));
+        CHECK(w.at(L"D:\\code\\paused\\obj")->risk == Risk::Medium);
         CHECK(w.at(L"D:\\code\\rust\\target"));
         CHECK(std::count_if(w.found.begin(), w.found.end(), [](const auto& s) { return s.group == Group::Developer; }) == 3);
     }
@@ -196,6 +199,7 @@ TEST_SUITE("rules") {
         CHECK(film->group == Group::Unused);
         CHECK(film->usage.confidence == Confidence::Medium);
         CHECK_FALSE(film->note);
+        CHECK(film->risk == Risk::High);  // might be the only copy
         CHECK_FALSE(w.at(L"D:\\Films\\watched.mkv"));
         CHECK_FALSE(w.at(L"D:\\Engine\\data\\intro.mp4"));
         CHECK_FALSE(w.at(L"C:\\Users\\alex\\AppData\\Local\\App\\pack.zip"));
@@ -207,12 +211,14 @@ TEST_SUITE("rules") {
         World w;
         w.c.file(L"Program Files (x86)\\Steam\\steamapps\\common\\Old\\g.pak", 40 * G, 500);
         w.c.file(L"Program Files (x86)\\Steam\\steamapps\\common\\New\\g.pak", 40 * G, 500);
+        w.c.file(L"Program Files (x86)\\Steam\\steamapps\\common\\Tray\\tray.exe", 2 * G, 500);
         w.d.file(L"Games\\Loose\\game.exe", 10 * M, 600);
         w.d.file(L"Games\\Loose\\data.pak", 8 * G, 600);
         w.d.file(L"Games\\Played\\game.exe", 10 * M, 600);
         w.d.file(L"Games\\Played\\data.pak", 8 * G, 600);
         const std::wstring lib = L"C:\\Program Files (x86)\\Steam\\steamapps\\common\\";
-        w.apps = {{L"Old Game", lib + L"Old", L"10", daysAgo(400)}, {L"New Game", lib + L"New", L"20", daysAgo(4)}, {L"Broken", L"C:\\Program Files (x86)", L"", 0}};
+        w.apps = {{L"Old Game", lib + L"Old", L"10", daysAgo(400)}, {L"New Game", lib + L"New", L"20", daysAgo(4)}, {L"Runs by itself", lib + L"Tray", L"30", daysAgo(400)}, {L"Broken", L"C:\\Program Files (x86)", L"", 0}};
+        w.usage.add(lib + L"Tray\\tray.exe", daysAgo(0), Source::Program);  // started by Windows, unknown to Steam
         w.usage.add(L"D:\\Games\\Played\\game.exe", daysAgo(5), Source::Program);
         w.run();
         const auto* old = w.at(lib + L"Old");
@@ -221,6 +227,7 @@ TEST_SUITE("rules") {
         CHECK(old->argument == L"10");
         CHECK(old->usage.confidence == Confidence::High);
         CHECK_FALSE(w.at(lib + L"New"));
+        CHECK_FALSE(w.at(lib + L"Tray"));
         const auto* loose = w.at(L"D:\\Games\\Loose");
         REQUIRE(loose);
         CHECK(loose->risk == Risk::High);

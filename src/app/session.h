@@ -92,6 +92,7 @@ public:
     std::vector<char> selected;  // parallel to suggestions; always starts empty
     TypeSummary types;
     uint64_t groupBytes(Group g) const;
+    uint64_t bytesUpTo(Risk worst) const;
     std::vector<const Suggestion*> selection() const;
 
     Filter filter;

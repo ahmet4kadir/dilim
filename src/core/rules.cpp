@@ -36,7 +36,7 @@ UsageEstimate fileUsage(const FileTree& t, NodeId id, bool accessAlive, const Us
 namespace {
 
 constexpr uint64_t MB = 1ull << 20, GB = 1ull << 30;
-constexpr uint32_t kTempDays = 7, kDownloadDays = 90;
+constexpr uint32_t kTempDays = 7, kDownloadDays = 90, kActiveProjectDays = 14;
 
 enum class Base { Local, Roaming, Profile };
 struct CacheEntry {
@@ -187,10 +187,14 @@ private:
                 s.action = Action::SteamUninstall;
                 s.argument = app->steamId;
                 s.risk = Risk::Low;
-                if (app->lastPlayed) {
-                    s.usage = {app->lastPlayed, Confidence::High, S::EvidenceSteam};
-                    if (ageDays(app->lastPlayed) < in_.unusedDays) continue;
-                    s.reason = {S::ReasonGame, {days(ageDays(app->lastPlayed))}};
+                // Steam only counts sessions it started itself. Programs that
+                // run at sign-in leave their trace in the Windows records.
+                const auto* rec = in_.usage ? in_.usage->newestUnder(t.path(r.node)) : nullptr;
+                const uint32_t last = std::max(app->lastPlayed, rec && rec->time <= in_.now ? rec->time : 0);
+                if (last) {
+                    s.usage = {last, Confidence::High, last == app->lastPlayed ? S::EvidenceSteam : S::EvidenceProgram};
+                    if (ageDays(last) < in_.unusedDays) continue;
+                    s.reason = {S::ReasonGame, {days(ageDays(last))}};
                 } else {
                     const uint32_t installed = uint32_t(t.node(r.node).createdDay) * kDay;
                     if (ageDays(std::max(installed, t.node(r.node).mtime)) < 30) continue;  // just installed
@@ -435,6 +439,7 @@ private:
         });
         if (!touched || cmakeRoot) touched = std::max(touched, std::min(t.newest(d), in_.now));
         const uint32_t idle = ageDays(touched);
+        if (idle < kActiveProjectDays) return true;  // in use: rebuilding would only cost time
         Suggestion s;
         s.group = Group::Developer;
         s.risk = idle >= 30 ? Risk::Low : Risk::Medium;
@@ -503,12 +508,15 @@ private:
         if (!u.lastUsed || ageDays(u.lastUsed) < in_.unusedDays) return;
         Suggestion s;
         s.group = Group::Unused;
-        s.risk = u.confidence == Confidence::Low || n.category == Category::DiskImages ? Risk::High : Risk::Medium;
+        // Unused is not the same as unwanted: a home video or a backup may be
+        // the only copy there is. Only installers can be downloaded again.
+        const bool replaceable = endsWithIgnoreCase(t.name(r.node), L".msi");
+        s.risk = replaceable ? Risk::Medium : Risk::High;
         s.title = t.name(r.node);
         s.location = t.path(r.node);
         s.items = {r};
         s.usage = u;
-        s.reason = {S::ReasonUnused, {days(ageDays(u.lastUsed))}};
+        s.reason = {replaceable ? S::ReasonInstaller : S::ReasonUnused, {days(ageDays(u.lastUsed))}};
         emit(std::move(s));
     }
 

@@ -233,6 +233,12 @@ uint64_t Session::groupBytes(Group g) const {
         if (s.group == g && s.action != Action::CopyCommand) sum += s.bytes;
     return sum;
 }
+uint64_t Session::bytesUpTo(Risk worst) const {
+    uint64_t sum = 0;
+    for (const auto& s : suggestions)
+        if (s.risk <= worst && s.action != Action::CopyCommand) sum += s.bytes;
+    return sum;
+}
 std::vector<const Suggestion*> Session::selection() const {
     std::vector<const Suggestion*> v;
     for (size_t i = 0; i < suggestions.size(); ++i)

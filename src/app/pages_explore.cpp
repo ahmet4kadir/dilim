@@ -184,6 +184,18 @@ void App::treePane(RectF r) {
     }
 }
 
+static Category biggestCategory(const FileTree& t, NodeId id) {
+    while (t.isDir(id)) {
+        NodeId best = kNoNode;
+        t.forChildren(id, [&](NodeId c) {
+            if (best == kNoNode || t.node(c).alloc > t.node(best).alloc) best = c;
+        });
+        if (best == kNoNode) return Category::Other;
+        id = best;
+    }
+    return t.node(id).category;
+}
+
 void App::drawTreemap(RectF r) {
     const Theme& th = *ui.theme;
     g.fill(r, th.page);
@@ -228,7 +240,9 @@ void App::drawTreemap(RectF r) {
             if (b.w > 46 && b.h > 32) g.text(t.name(c.ref.node), {b.x + 5, b.y, b.w - 8, 18}, Font::Small, th.text);
             continue;
         }
-        const Color base = c.rest || (n.flags & kDir) ? th.track : categoryColor(n.category);
+        // A folder too small to open takes the colour of its biggest content,
+        // fainter than a file.
+        const Color base = c.rest ? th.track : (n.flags & kDir) ? categoryColor(biggestCategory(t, c.ref.node)).with(0.45f) : categoryColor(n.category);
         g.fill(b, base, b.w > 8 && b.h > 8 ? 2.f : 0.f);
         if (!c.rest && b.w > 54 && b.h > 20) {
             const bool darkInk = n.category == Category::Archives || (n.flags & kDir);

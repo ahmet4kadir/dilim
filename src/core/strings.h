@@ -33,6 +33,8 @@ namespace atlas {
   X(AdminHint, L"Administrator mode reads the NTFS file table directly: much faster, and nothing is hidden.", L"Yönetici modunda NTFS dosya tablosu doğrudan okunur: çok daha hızlıdır ve hiçbir şey gizli kalmaz.") \
   X(WhatFills, L"What fills your disks", L"Disklerini ne dolduruyor") \
   X(CouldFree, L"Could be freed", L"Açılabilecek yer") \
+  X(CouldFreeEasy, L"from safe and low-risk suggestions", L"güvenli ve düşük riskli önerilerden") \
+  X(CouldFreeRest, L"and {0} more that you should look through yourself", L"ayrıca kendin bakıp karar vermen gereken {0}") \
   X(SeeSuggestions, L"See suggestions", L"Önerilere bak") \
   X(Analyzing, L"Looking for things to clean up\x2026", L"Temizlenebilecekler aranıyor\x2026") \
   /* categories */ \
@@ -125,7 +127,7 @@ namespace atlas {
   X(ReasonDevRestore, L"Can be recreated with \x201C{0}\x201D. Project untouched for {1} days.", L"\x201C{0}\x201D ile yeniden oluşturulur. Projeye {1} gündür dokunulmamış.") \
   X(ReasonDevBuild, L"Build output of a {0} project, recreated by the next build. Project untouched for {1} days.", L"{0} projesinin derleme çıktısı; sonraki derlemede yeniden oluşur. Projeye {1} gündür dokunulmamış.") \
   X(ReasonDocker, L"Disk image of Docker/WSL. Do not delete it. The command removes unused images; the file itself shrinks only after compacting.", L"Docker/WSL disk kalıbı. Silme. Komut kullanılmayan kalıpları temizler; dosyanın kendisi ancak sıkıştırınca küçülür.") \
-  X(ReasonUnused, L"A large file with no sign of use for {0} days.", L"{0} gündür kullanıldığına dair iz olmayan büyük dosya.") \
+  X(ReasonUnused, L"No sign of use for {0} days. Unused does not mean unwanted: this may be your only copy.", L"{0} gündür kullanıldığına dair iz yok. Kullanılmıyor olması gereksiz demek değil: tek kopyan olabilir.") \
   X(ReasonGame, L"Not played for {0} days.", L"{0} gündür oynanmamış.") \
   X(ReasonGameNever, L"Installed, but Steam has no record of playing it on this PC.", L"Kurulu, ama Steam'de bu bilgisayarda oynandığına dair kayıt yok.") \
   X(ReasonApp, L"Not started for {0} days.", L"{0} gündür açılmamış.") \
