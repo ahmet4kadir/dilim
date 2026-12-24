@@ -18,7 +18,7 @@ jobs:
       matrix:
         config: [release, debug]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build
         shell: cmd
@@ -38,19 +38,21 @@ jobs:
           DILIM_TEST_VOLUME: 'T:\'
         run: ctest --preset ${{ matrix.config }} --no-tests=error
 
-      - name: Compare both scan modes on the runner's own disk
+      # The test above compares both scan modes file by file. This one shows how
+      # the MFT reader does on a large, real disk. A folder scan of C: takes far
+      # too long on a hosted runner.
+      - name: Scan the runner's own disk
         if: matrix.config == 'release'
         shell: pwsh
-        run: |
-          ./build/release/dilim-cli.exe C:\
-          ./build/release/dilim-cli.exe --no-mft --fast C:\
+        timeout-minutes: 3
+        run: ./build/release/dilim-cli.exe C:\
 
       - name: Measure the program
         if: matrix.config == 'release'
         shell: pwsh
         run: ./tools/measure.ps1 -Exe build/release/Dilim.exe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: matrix.config == 'release'
         with:
           name: Dilim
@@ -64,7 +66,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           name: Dilim
       - name: Publish

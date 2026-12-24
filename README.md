@@ -54,10 +54,10 @@ Being small was a requirement. Measured on a Windows 11 desktop with a 1 TB syst
 | Program size | 911 KB, one file, no runtime to install |
 | Open and idle, before a scan | 20 MB private memory, 0 % CPU |
 | Both disks scanned and analysed | 192 MB private memory (peak 208 MB), 0 % CPU when idle |
-| Scanning both disks, default gentle mode | 76 s, 81 s of CPU time, lowest priority on three threads |
+| Scanning both disks, default gentle mode | 44 to 76 s in two runs, about 80 s of CPU time, lowest priority on three threads |
 | Same scan with a cold file cache | about 96 s |
 
-The first scan row was measured with a warm file cache. All rows use the normal folder scan without administrator rights.
+The two runs were measured with a warm file cache. All rows use the normal folder scan without administrator rights.
 
 ### Why C++ and Direct2D
 

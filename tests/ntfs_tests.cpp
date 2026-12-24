@@ -121,6 +121,10 @@ TEST_SUITE("ntfs") {
         REQUIRE(r.dataRuns.size() == 1);
         CHECK(r.dataRuns[0].lcn == 9);
     }
+    TEST_CASE("extended attributes do not make a cloud file") {
+        CHECK(parsed(RecordBuilder(false).info(0x40020, kTime).finish()).attributes == 0x20);
+        CHECK(parsed(RecordBuilder(false).info(0x400020, kTime).finish()).attributes == 0x400020);
+    }
     TEST_CASE("resident, sparse and named streams") {
         CHECK(parsed(RecordBuilder(false).smallData(100).finish()).alloc == 0);
         CHECK(parsed(RecordBuilder(false).smallData(100).finish()).size == 100);

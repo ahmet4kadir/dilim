@@ -244,11 +244,14 @@ TEST_SUITE("platform") {
         size_t compared = 0;
         for (NodeId i = 1; i < dir.tree->count(); ++i) {
             const auto path = dir.tree->path(i);
+            // Windows creates and fills these whenever it likes, also between
+            // the two scans.
+            if (path.find(L"$RECYCLE.BIN") != std::wstring::npos || path.find(L"System Volume Information") != std::wstring::npos) continue;
             const NodeId m = mft.tree->find(path);
             CAPTURE(path);
             REQUIRE(m != kNoNode);
             const Node &a = dir.tree->node(i), &b = mft.tree->node(m);
-            CHECK((a.flags & (kDir | kLink)) == (b.flags & (kDir | kLink)));
+            CHECK((a.flags & (kDir | kLink | kCloud)) == (b.flags & (kDir | kLink | kCloud)));
             if ((a.flags & kDir) || ((a.flags | b.flags) & kHardLinkDup)) continue;
             CHECK(uint64_t(a.size) == uint64_t(b.size));
             CHECK(uint64_t(a.alloc) == uint64_t(b.alloc));

@@ -112,6 +112,9 @@ bool parseRecord(std::span<const uint8_t> r, Record& out, bool wantRuns) {
                 read<int64_t>(value, 0x08, out.modified);
                 read<int64_t>(value, 0x18, out.accessed);
                 read<uint32_t>(value, 0x20, out.attributes);
+                // On disk this bit means "has extended attributes". Only in
+                // folder listings does Windows use it for cloud files.
+                out.attributes &= ~kAttrRecallOnOpen;
                 out.hasInfo = true;
             }
             break;
