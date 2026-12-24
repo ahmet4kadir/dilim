@@ -8,7 +8,9 @@
 #include <psapi.h>
 
 #include "../src/core/text.h"
+#include "../src/platform/drivers.h"
 #include "../src/platform/environment.h"
+#include "../src/platform/memory.h"
 #include "../src/platform/scanner.h"
 
 using namespace dilim;
@@ -80,6 +82,38 @@ static void printSuggestions(const Forest& forest) {
     printf("\n");
 }
 
+static int printMemory(bool release) {
+    MemorySampler sampler;
+    const ULONGLONG t0 = GetTickCount64();
+    const auto apps = sampler.sample();
+    const ULONGLONG t1 = GetTickCount64();
+    sampler.sample();
+    const auto m = memoryStatus();
+    printf("memory: %s of %s in use, first sample %llu ms, next %llu ms\n", toWtf8(formatSize(m.used())).c_str(), toWtf8(formatSize(m.total)).c_str(), t1 - t0, GetTickCount64() - t1);
+    for (size_t i = 0; i < std::min<size_t>(apps.size(), 12); ++i)
+        printf("%10s  %3zu  %s%s%s\n", toWtf8(formatSize(apps[i].bytes)).c_str(), apps[i].pids.size(), toWtf8(apps[i].name).c_str(), apps[i].windows ? "  [Windows]" : "", apps[i].closable ? "  [closable]" : "");
+    if (release) {
+        const auto r = freeMemory(apps, lastUsedProcess(), isElevated());
+        printf("available before %s, after %s; %d processes trimmed, file cache dropped: %s\n", toWtf8(formatSize(r.before)).c_str(), toWtf8(formatSize(r.after)).c_str(), r.trimmed, r.cache ? "yes" : "no");
+    }
+    return 0;
+}
+static int printDrivers(bool online) {
+    const ULONGLONG t0 = GetTickCount64();
+    const auto list = listDrivers();
+    printf("%zu drivers in %llu ms\n", list.size(), GetTickCount64() - t0);
+    for (const auto& d : list)
+        if (d.problem || !d.microsoft()) printf("%s  %-10s %-16s %s  (%s)%s\n", toWtf8(formatDate(d.date)).c_str(), toWtf8(d.kind).c_str(), toWtf8(d.version).c_str(), toWtf8(d.device).c_str(), toWtf8(d.provider).c_str(), d.problem ? toWtf8(L"  ! " + explainProblem(d.problem).str()).c_str() : "");
+    if (!online) return 0;
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
+    UpdateSearch s;
+    const ULONGLONG t1 = GetTickCount64();
+    findDriverUpdates(s);
+    printf("Windows Update: 0x%08lX, %zu drivers, %.1f s\n", static_cast<unsigned long>(s.error), s.found.size(), double(GetTickCount64() - t1) / 1000);
+    for (const auto& u : s.found) printf("  %s  %s\n", toWtf8(formatDate(u.date)).c_str(), toWtf8(u.title).c_str());
+    return 0;
+}
+
 int wmain(int argc, wchar_t** argv) {
     std::vector<std::wstring> roots;
     ScanOptions options;
@@ -90,12 +124,16 @@ int wmain(int argc, wchar_t** argv) {
         if (a == L"--fast") options.gentle = false;
         else if (a == L"--no-mft") options.allowMft = false;
         else if (a == L"--suggest") suggest = true;
+        else if (a == L"--memory") return printMemory(false);
+        else if (a == L"--free-memory") return printMemory(true);
+        else if (a == L"--drivers") return printDrivers(false);
+        else if (a == L"--driver-updates") return printDrivers(true);
         else if (a == L"--verify" && i + 1 < argc) verify = _wtoi(argv[++i]);
         else if (a == L"--top" && i + 1 < argc) top = _wtoi(argv[++i]);
         else if (a.starts_with(L"--")) return printf("unknown option\n"), 2;
         else roots.emplace_back(a);
     }
-    if (roots.empty()) return printf("usage: dilim-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n"), 2;
+    if (roots.empty()) return printf("usage: dilim-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n       dilim-cli --memory | --free-memory | --drivers | --driver-updates\n"), 2;
     exposeCloudPlaceholders();
     printMemory("start");
 

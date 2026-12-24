@@ -149,10 +149,10 @@ private:
         invalidate();  // show what the event changed
     }
     void updateTimer() {
-        const bool want = app_.wantsAnimation() && !IsIconic(hwnd_);
+        const unsigned want = IsIconic(hwnd_) ? 0 : app_.refreshInterval();
         if (want == timer_) return;
         timer_ = want;
-        if (want) SetTimer(hwnd_, kTimer, 250, nullptr);
+        if (want) SetTimer(hwnd_, kTimer, want, nullptr);
         else KillTimer(hwnd_, kTimer);
     }
 
@@ -272,7 +272,8 @@ private:
             break;
         case WM_TIMER:
             updateTimer();
-            invalidate();
+            app_.tick();
+            if (timer_ != 2000) invalidate();  // otherwise the new sample does
             return 0;
         case kWake:
             session_.pump();
@@ -373,7 +374,8 @@ private:
     App app_;
     ComPtr<ID2D1HwndRenderTarget> target_;
     LPCWSTR cursor_ = IDC_ARROW;
-    bool tracking_ = false, timer_ = false;
+    bool tracking_ = false;
+    unsigned timer_ = 0;  // milliseconds, 0 = off
 };
 
 // Renders one page of the demo data into a PNG without opening a window.
@@ -394,6 +396,7 @@ int capture(const Options& o) {
     };
     settle();
     if (o.group == int(Group::Duplicates)) session.findDuplicates(), settle();
+    if (app.page == Page::Drivers) session.searchDriverUpdates();
 
     ComPtr<IWICImagingFactory> wic;
     ComPtr<IWICBitmap> bitmap;

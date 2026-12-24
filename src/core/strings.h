@@ -14,6 +14,8 @@ namespace dilim {
   X(NavTypes, L"File types", L"Dosya türleri") \
   X(NavCleanup, L"Cleanup", L"Temizlik") \
   X(NavHistory, L"History", L"Geçmiş") \
+  X(NavMemory, L"Memory", L"Bellek") \
+  X(NavDrivers, L"Drivers", L"Sürücüler") \
   X(NavSettings, L"Settings", L"Ayarlar") \
   /* overview */ \
   X(ScanSelected, L"Scan selected", L"Seçilenleri tara") \
@@ -62,6 +64,7 @@ namespace dilim {
   X(RestItems, L"Smaller items in {0}", L"{0} içindeki küçük öğeler") \
   X(MenuOpen, L"Show in Explorer", L"Explorer'da göster") \
   X(MenuCopyPath, L"Copy path", L"Yolu kopyala") \
+  X(MenuCopyDetails, L"Copy details", L"Ayrıntıları kopyala") \
   X(MenuZoom, L"Zoom in here", L"Buraya yakınlaş") \
   X(MenuRecycle, L"Move to Recycle Bin\x2026", L"Geri Dönüşüm Kutusu'na taşı\x2026") \
   X(FlagLink, L"link, not counted", L"bağlantı, sayılmadı") \
@@ -184,6 +187,51 @@ namespace dilim {
   X(NewFolder, L"new", L"yeni") \
   X(HistoryModeDiffers, L"The two scans were made in different modes, so part of the difference may come from folders only one of them could read.", L"İki tarama farklı modlarda yapılmış; farkın bir kısmı yalnızca birinin okuyabildiği klasörlerden gelebilir.") \
   X(NoChanges, L"No folder changed by more than 1 MB.", L"1 MB'tan fazla değişen klasör yok.") \
+  /* memory */ \
+  X(MemoryUsed, L"{0} of {1} in use", L"{1} belleğin {0} kullanımda") \
+  X(MemoryAvailable, L"{0} available", L"{0} kullanılabilir") \
+  X(MemoryCommit, L"Promised to programs: {0} of {1} (memory plus page file)", L"Programlara ayrılan: {0} / {1} (bellek ve disk belleği dosyası)") \
+  X(MemoryFine, L"There is enough free memory. Freeing more would not make this PC faster.", L"Yeterince boş bellek var. Daha fazlasını boşaltmak bilgisayarı hızlandırmaz.") \
+  X(MemoryBusy, L"Memory is filling up. Closing a large program you do not need helps most.", L"Bellek doluyor. En çok, işin olmayan büyük bir programı kapatmak işe yarar.") \
+  X(MemoryTight, L"Memory is nearly full, so programs may slow down. Close something large from the list.", L"Bellek neredeyse dolu, programlar yavaşlayabilir. Listeden büyük bir şeyi kapat.") \
+  X(FreeMemory, L"Free memory", L"Belleği boşalt") \
+  X(FreeingMemory, L"Freeing\x2026", L"Boşaltılıyor\x2026") \
+  X(FreeMemoryHint, L"Takes memory that background programs are not using right now. They stay open but may stutter briefly when you return to them. The program you used last is left alone.", L"Arka plandaki programların şu an kullanmadığı belleği geri alır. Programlar açık kalır, ama onlara döndüğünde kısa bir takılma olabilir. En son kullandığın programa dokunulmaz.") \
+  X(FreeMemoryResult, L"{0} freed: {1} was available before, {2} now.", L"{0} açıldı: önce {1} kullanılabilirdi, şimdi {2}.") \
+  X(FreeMemoryNothing, L"No measurable gain. The programs needed that memory and took it back.", L"Ölçülebilir bir kazanç olmadı. Programlar o belleğe ihtiyaç duyup geri aldı.") \
+  X(ColProgram, L"Program", L"Program") \
+  X(ColProcesses, L"Processes", L"İşlem") \
+  X(ColMemory, L"Memory", L"Bellek") \
+  X(CloseProgram, L"Close", L"Kapat") \
+  X(CloseTitle, L"Close {0}?", L"{0} kapatılsın mı?") \
+  X(CloseBody, L"This works like the X button of its windows. The program can still ask you to save your work, and is never forced to quit.", L"Pencerelerindeki X düğmesiyle aynıdır. Program çalışmanı kaydetmeyi sorabilir; hiçbir zaman zorla kapatılmaz.") \
+  X(CloseAsked, L"{0} was asked to close. If it stays in the list, it is waiting for you or keeps running in the background.", L"{0} programına kapanması söylendi. Listede kalırsa ya senden yanıt bekliyordur ya da arka planda çalışmayı sürdürüyordur.") \
+  X(CloseFailed, L"{0} could not be reached. It may be running as administrator.", L"{0} programına ulaşılamadı. Yönetici olarak çalışıyor olabilir.") \
+  X(PartOfWindows, L"part of Windows", L"Windows'un parçası") \
+  /* drivers */ \
+  X(DriversLoading, L"Reading the list of devices\x2026", L"Aygıt listesi okunuyor\x2026") \
+  X(DriversOk, L"All {0} drivers are working.", L"{0} sürücünün hepsi çalışıyor.") \
+  X(DriversProblems, L"Devices with a problem: {0}", L"Sorunlu aygıt: {0}") \
+  X(DriversHint, L"An old date is not a fault. If everything works, a driver needs no update; graphics drivers are the usual exception.", L"Eski tarih bir hata değildir. Her şey çalışıyorsa sürücüyü güncellemek gerekmez; genelde tek istisna ekran kartı sürücüsüdür.") \
+  X(CheckUpdates, L"Ask Windows Update", L"Windows Update'e sor") \
+  X(CheckingUpdates, L"Asking Windows Update. This can take a few minutes\x2026", L"Windows Update'e soruluyor. Birkaç dakika sürebilir\x2026") \
+  X(UpdatesNone, L"Windows Update has no newer driver for this PC.", L"Windows Update'te bu bilgisayar için daha yeni sürücü yok.") \
+  X(UpdatesFound, L"Drivers offered by Windows Update: {0}", L"Windows Update'in önerdiği sürücü: {0}") \
+  X(UpdatesFailed, L"Windows Update did not answer (error {0}).", L"Windows Update yanıt vermedi (hata {0}).") \
+  X(OpenUpdates, L"Open optional updates", L"İsteğe bağlı güncellemeleri aç") \
+  X(OpenDeviceManager, L"Device Manager", L"Aygıt Yöneticisi") \
+  X(OpenVendorPage, L"Open the maker's download page", L"Üreticinin indirme sayfasını aç") \
+  X(ShowMicrosoftDrivers, L"Also show Windows' own drivers", L"Windows'un kendi sürücülerini de göster") \
+  X(ColDevice, L"Device", L"Aygıt") \
+  X(ColProvider, L"Provider", L"Sağlayan") \
+  X(ColVersion, L"Version", L"Sürüm") \
+  X(ColDriverDate, L"Date", L"Tarih") \
+  X(ProblemDisabled, L"Turned off", L"Devre dışı bırakılmış") \
+  X(ProblemNoDriver, L"No driver installed", L"Sürücüsü kurulu değil") \
+  X(ProblemRestart, L"Needs a restart", L"Yeniden başlatma gerekiyor") \
+  X(ProblemFailed, L"The device or its driver failed (code {0})", L"Aygıt ya da sürücüsü çalışmadı (kod {0})") \
+  X(ProblemUnplugged, L"Not present, usually harmless", L"Takılı değil, genelde zararsız") \
+  X(ProblemOther, L"Reported a problem (code {0})", L"Sorun bildirdi (kod {0})") \
   /* settings */ \
   X(SetLanguage, L"Language", L"Dil") \
   X(SetTheme, L"Theme", L"Tema") \
@@ -199,7 +247,7 @@ namespace dilim {
   X(SetHistory, L"Scan history", L"Tarama geçmişi") \
   X(ClearHistory, L"Delete history", L"Geçmişi sil") \
   X(HistorySize, L"{0} scans, {1}", L"{0} tarama, {1}") \
-  X(SetPrivacy, L"Dilim has no background service, does not start with Windows and never connects to the internet.", L"Dilim arka planda servis çalıştırmaz, Windows ile başlamaz ve internete hiç bağlanmaz.")
+  X(SetPrivacy, L"Dilim has no background service, does not start with Windows and sends nothing anywhere. Only the driver check goes online, through Windows Update and only when you click it.", L"Dilim arka planda servis çalıştırmaz, Windows ile başlamaz ve hiçbir yere veri göndermez. Yalnızca sürücü denetimi, sen tıklayınca, Windows Update üzerinden internete çıkar.")
 // clang-format on
 
 enum class S : uint16_t {

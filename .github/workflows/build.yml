@@ -47,6 +47,16 @@ jobs:
         timeout-minutes: 3
         run: ./build/release/dilim-cli.exe C:\
 
+      # Trims every program on the runner, which nobody should do to a
+      # developer's PC just to test.
+      - name: Memory and drivers on the runner
+        if: matrix.config == 'release'
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          ./build/release/dilim-cli.exe --free-memory
+          ./build/release/dilim-cli.exe --drivers
+
       - name: Measure the program
         if: matrix.config == 'release'
         shell: pwsh

@@ -631,8 +631,8 @@ void App::settings(RectF r) {
         y += 76;
     }
     g.icon(icon::Shield, {r.x + 16, y + 2, 20, 22}, ui.theme->good);
-    g.paragraph(tr(S::SetPrivacy), r.x + 46, y + 4, r.w - 60, Font::Body, ui.theme->dim);
-    g.text(L"Dilim " DILIM_VERSION, {r.x + 46, y + 30, 300, 22}, Font::Small, ui.theme->dim);
+    y += g.paragraph(tr(S::SetPrivacy), r.x + 46, y + 4, r.w - 60, Font::Body, ui.theme->dim);
+    g.text(L"Dilim " DILIM_VERSION, {r.x + 46, y + 10, 300, 22}, Font::Small, ui.theme->dim);
     ui.endScroll();
     if (changed) {
         applySettings();

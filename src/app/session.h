@@ -12,7 +12,9 @@
 #include "../core/query.h"
 #include "../core/rules.h"
 #include "../platform/deleter.h"
+#include "../platform/drivers.h"
 #include "../platform/duplicates.h"
+#include "../platform/memory.h"
 #include "../platform/scanner.h"
 #include "../platform/store.h"
 
@@ -124,6 +126,25 @@ public:
     std::optional<Snapshot> snapshot(const Store::Item& item) const;
     void clearHistory();
 
+    // --- memory ------------------------------------------------------------------------
+    MemoryStatus memory;
+    std::vector<AppMemory> apps;
+    bool freeing = false;
+    std::optional<FreeResult> freed;
+    std::optional<AppMemory> pendingClose;
+    Text closeNote;
+    void refreshMemory();
+    void freeMemoryNow();
+    void confirmClose();
+
+    // --- drivers -----------------------------------------------------------------------
+    std::vector<DriverInfo> drivers;
+    bool driversLoaded = false, driversLoading = false;
+    void loadDrivers();
+    std::shared_ptr<UpdateSearch> updateSearch;        // set while running
+    std::shared_ptr<const UpdateSearch> updateResult;  // set when finished
+    void searchDriverUpdates();
+
 private:
     void post(std::function<void()> f);
     void start(std::function<void()> work);
@@ -145,6 +166,8 @@ private:
     std::wstring sandbox_;  // development: deletions outside are refused
     uint32_t nextId_ = 1;
     std::map<std::wstring, Snapshot> demoSnapshots_;
+    std::shared_ptr<MemorySampler> sampler_ = std::make_shared<MemorySampler>();
+    bool sampling_ = false;
 };
 
 // Invented disks for screenshots and for trying the program safely.
@@ -153,6 +176,10 @@ std::vector<Volume> volumes();
 std::shared_ptr<FileTree> disk(const std::wstring& root, uint32_t now);
 Environment environment(uint32_t now);
 std::vector<Snapshot> history(uint32_t now);
+MemoryStatus memory();
+std::vector<AppMemory> apps();
+std::vector<DriverInfo> drivers(uint32_t now);
+std::vector<DriverUpdate> driverUpdates(uint32_t now);
 }  // namespace demo
 
 }  // namespace dilim

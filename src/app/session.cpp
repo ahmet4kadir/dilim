@@ -49,6 +49,7 @@ Session::Session(bool isDemo, std::function<void()> wake)
 Session::~Session() {
     cancelScans();
     cancelDuplicates();
+    if (updateSearch) updateSearch->cancel = true;
     if (stopAnalysis_) *stopAnalysis_ = true;
     if (stopQuery_) *stopQuery_ = true;
     for (auto& j : jobs_) j.thread.join();  // a running deletion finishes its item list
@@ -84,6 +85,8 @@ void Session::start(std::function<void()> work) {
                              post([this] {
                                  analyzing = querying = false;
                                  duplicateSearch.reset();
+                                 updateSearch.reset();
+                                 sampling_ = freeing = driversLoading = false;
                              });
                          }
                          *finished = true;
@@ -386,6 +389,93 @@ void Session::confirmBin(HWND owner) {
             deleting = false;
             refreshVolumes();
             rebuild();
+        });
+    });
+}
+
+void Session::refreshMemory() {
+    if (demo) {
+        memory = demo::memory();
+        if (apps.empty()) apps = demo::apps();
+        return;
+    }
+    if (sampling_ || freeing) return;
+    sampling_ = true;
+    start([this, sampler = sampler_] {
+        auto list = std::make_shared<std::vector<AppMemory>>(sampler->sample());
+        post([this, list, status = memoryStatus()] {
+            sampling_ = false;
+            apps = std::move(*list);
+            memory = status;
+        });
+    });
+}
+void Session::freeMemoryNow() {
+    if (freeing || apps.empty()) return;
+    closeNote = {};
+    if (demo) {
+        freed = FreeResult{memory.available, memory.available + (1300ull << 20), 40, false};
+        return;
+    }
+    freeing = true;
+    freed.reset();
+    // A development sandbox also keeps other programs out of reach.
+    start([this, list = sandbox_.empty() ? apps : std::vector<AppMemory>{}, last = lastUsedProcess(), admin = elevated && sandbox_.empty()] {
+        post([this, r = freeMemory(list, last, admin)] {
+            freeing = false;
+            freed = r;
+            refreshMemory();
+        });
+    });
+}
+void Session::confirmClose() {
+    if (!pendingClose) return;
+    const AppMemory a = std::move(*pendingClose);
+    pendingClose.reset();
+    freed.reset();
+    if (demo) {
+        std::erase_if(apps, [&](const auto& x) { return x.name == a.name; });
+        return;
+    }
+    const bool sent = sandbox_.empty() && askToClose(a.pids);
+    closeNote = {sent ? S::CloseAsked : S::CloseFailed, {a.name}};
+}
+
+void Session::loadDrivers() {
+    if (driversLoading) return;
+    if (demo) {
+        drivers = demo::drivers(unixNow());
+        driversLoaded = true;
+        return;
+    }
+    driversLoading = true;
+    start([this] {
+        auto list = std::make_shared<std::vector<DriverInfo>>(listDrivers());
+        post([this, list] {
+            drivers = std::move(*list);
+            driversLoaded = true;
+            driversLoading = false;
+        });
+    });
+}
+void Session::searchDriverUpdates() {
+    if (updateSearch) return;
+    auto search = std::make_shared<UpdateSearch>();
+    if (demo) {
+        search->found = demo::driverUpdates(unixNow());
+        updateResult = search;
+        return;
+    }
+    updateResult.reset();
+    updateSearch = search;
+    start([this, search] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        findDriverUpdates(*search);
+        if (SUCCEEDED(com)) CoUninitialize();
+        post([this, search] {
+            if (updateSearch != search) return;
+            updateSearch.reset();
+            if (!search->cancel) updateResult = search;
         });
     });
 }

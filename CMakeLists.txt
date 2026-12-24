@@ -23,7 +23,9 @@ target_link_libraries(dilim_core PUBLIC dilim_options user32)
 
 file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS src/platform/*.cpp src/platform/*.h)
 add_library(dilim_platform STATIC ${PLATFORM_SOURCES})
-target_link_libraries(dilim_platform PUBLIC dilim_core advapi32 ole32 shell32 shlwapi bcrypt uuid)
+target_link_libraries(dilim_platform PUBLIC dilim_core advapi32 ole32 oleaut32 shell32 shlwapi bcrypt uuid wuguid dwmapi psapi version setupapi cfgmgr32 delayimp)
+# Only two pages need these. Loading them late keeps the idle program small.
+target_link_options(dilim_platform PUBLIC /DELAYLOAD:setupapi.dll /DELAYLOAD:version.dll)
 
 add_executable(dilim-cli tools/cli.cpp)
 target_link_libraries(dilim-cli PRIVATE dilim_platform psapi)
@@ -41,7 +43,7 @@ if(BUILD_TESTING AND EXISTS ${CMAKE_SOURCE_DIR}/tests/main.cpp)
   target_include_directories(dilim-tests SYSTEM PRIVATE tests/vendor)
   target_link_libraries(dilim-tests PRIVATE dilim_platform)
   # One CTest entry per suite, so they can run side by side (ctest -j).
-  foreach(suite text tree treemap ntfs protect usage rules history query platform delete)
+  foreach(suite text tree treemap ntfs protect usage rules history query memory drivers platform delete)
     add_test(NAME ${suite} COMMAND dilim-tests --test-suite=${suite} --no-skipped-summary)
   endforeach()
 endif()

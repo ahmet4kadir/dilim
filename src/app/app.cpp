@@ -20,7 +20,13 @@ void App::applySettings() {
     ui.theme = dark ? &darkTheme() : &lightTheme();
 }
 
-bool App::wantsAnimation() const { return session.scanning() || session.duplicateSearch || session.deleting || session.analyzing; }
+unsigned App::refreshInterval() const {
+    if (session.scanning() || session.duplicateSearch || session.deleting || session.analyzing) return 250;
+    return page == Page::Memory && !session.demo ? 2000 : 0;
+}
+void App::tick() {
+    if (page == Page::Memory) session.refreshMemory();
+}
 
 S App::categoryName(Category c) {
     constexpr S n[] = {S::CatOther, S::CatApps, S::CatVideo, S::CatImages, S::CatArchives, S::CatAudio, S::CatDocuments, S::CatCode, S::CatDiskImages};
@@ -37,7 +43,7 @@ void App::frame(RectF area) {
     }
     ui.beginFrame(area);
     g.fill(area, ui.theme->page);
-    const bool dialog = session.pending || session.pendingBin || session.report || session.deleting;
+    const bool dialog = session.pending || session.pendingBin || session.pendingClose || session.report || session.deleting;
     ui.enabled = !dialog;
 
     if (ui.enabled && ui.in.key) {
@@ -46,6 +52,11 @@ void App::frame(RectF area) {
         if (ui.in.key == VK_F5 && !session.scanning()) session.scan({session.chosen.begin(), session.chosen.end()});
     }
 
+    if (page != shownPage_) {
+        shownPage_ = page;
+        if (page == Page::Memory) session.freed.reset(), session.closeNote = {}, session.refreshMemory();
+        if (page == Page::Drivers && !session.driversLoaded) session.loadDrivers();
+    }
     const RectF nav{0, 0, 196, area.h};
     navigation(nav);
     const RectF r{nav.w + 24, 0, area.w - nav.w - 48, area.h};
@@ -56,6 +67,8 @@ void App::frame(RectF area) {
     case Page::Types: types(r); break;
     case Page::Cleanup: cleanup(r); break;
     case Page::History: history(r); break;
+    case Page::Memory: memory(r); break;
+    case Page::Drivers: drivers(r); break;
     default: settings(r); break;
     }
     if (dialog) {
@@ -66,6 +79,7 @@ void App::frame(RectF area) {
         if (session.deleting) busyDialog();
         else if (session.report) reportDialog();
         else if (session.pendingBin) binDialog();
+        else if (session.pendingClose) closeDialog();
         else confirmDialog();
     }
     ui.endFrame();
@@ -82,7 +96,7 @@ void App::navigation(RectF r) {
         wchar_t icon;
     };
     constexpr Item items[] = {{Page::Overview, S::NavOverview, icon::Home}, {Page::Explore, S::NavExplore, icon::Tree}, {Page::Files, S::NavFiles, icon::Search},
-                              {Page::Types, S::NavTypes, icon::Pie}, {Page::Cleanup, S::NavCleanup, icon::Broom}, {Page::History, S::NavHistory, icon::History},
+                              {Page::Types, S::NavTypes, icon::Pie}, {Page::Cleanup, S::NavCleanup, icon::Broom}, {Page::History, S::NavHistory, icon::History}, {Page::Memory, S::NavMemory, icon::Memory}, {Page::Drivers, S::NavDrivers, icon::Driver},
                               {Page::Settings, S::NavSettings, icon::Settings}};
     float at = 74;
     for (const auto& i : items) {
@@ -160,8 +174,9 @@ int App::table(Id id, RectF r, const std::vector<Column>& columns, size_t rows, 
             if (ui.in.rightClick && menu) menu(i);
         }
         const auto cells = cellRects(row.y, kRow);
-        for (size_t c = 0; c < columns.size(); ++c) draw(i, int(c), cells[c]);
+        // Before the cells, so that a button inside the row wins the click.
         if (ui.clickable(idOf("row", (uint64_t(id) << 32) | i), row, false)) clicked = int(i);
+        for (size_t c = 0; c < columns.size(); ++c) draw(i, int(c), cells[c]);
     }
     ui.endScroll();
     return clicked;

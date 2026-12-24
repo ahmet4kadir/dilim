@@ -7,7 +7,7 @@
 
 namespace dilim {
 
-enum class Page : uint8_t { Overview, Explore, Files, Types, Cleanup, History, Settings, Count };
+enum class Page : uint8_t { Overview, Explore, Files, Types, Cleanup, History, Memory, Drivers, Settings, Count };
 
 struct MenuItem {
     std::wstring label;
@@ -38,7 +38,9 @@ public:
     std::optional<Group> group;  // selected group on the cleanup page
     void zoomTo(NodeRef r);
     void selectInTree(NodeRef r);
-    bool wantsAnimation() const;  // true while progress is shown
+    // How often the page needs a new frame by itself: 0 = never.
+    unsigned refreshInterval() const;
+    void tick();  // called at that interval
 
 private:
     // pages
@@ -48,12 +50,15 @@ private:
     void types(RectF r);
     void cleanup(RectF r);
     void history(RectF r);
+    void memory(RectF r);
+    void drivers(RectF r);
     void settings(RectF r);
     // dialogs
     void confirmDialog();
     void binDialog();
     void reportDialog();
     void busyDialog();
+    void closeDialog();
     RectF dialogFrame(float width, float height);
 
     // shared pieces
@@ -105,7 +110,9 @@ private:
         bool operator==(const MapKey&) const = default;
     } mapKey_;
 
-    ScrollState filesScroll_, typesScroll_, cleanupScroll_, historyScroll_, settingsScroll_, overviewScroll_, dialogScroll_;
+    ScrollState filesScroll_, typesScroll_, cleanupScroll_, historyScroll_, settingsScroll_, overviewScroll_, dialogScroll_, memoryScroll_, driversScroll_;
+    bool microsoftDrivers_ = false;
+    Page shownPage_ = Page::Count;
     // history
     int historyDisk_ = 0, historyBase_ = 1;
     std::vector<Change> changes_;

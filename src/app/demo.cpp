@@ -245,4 +245,25 @@ std::vector<Snapshot> history(uint32_t now) {
     return out;
 }
 
+MemoryStatus memory() { return {32 * GB, 6 * GB + GB / 2, 31 * GB, 40 * GB}; }
+
+std::vector<AppMemory> apps() {
+    const auto app = [](const wchar_t* name, double gigabytes, size_t processes, bool windows = false, bool window = true) {
+        return AppMemory{name, windows ? L"C:\\Windows\\System32\\" : L"C:\\Program Files\\", uint64_t(gigabytes * double(GB)), std::vector<uint32_t>(processes, 1), windows, window && !windows, !windows};
+    };
+    return {app(L"Starfall Odyssey", 9.6, 1), app(L"Example Browser", 5.2, 34), app(L"Code Studio", 2.7, 18), app(L"Photo Workshop", 1.9, 3), app(L"Chat", 0.92, 6), app(L"Memory Compression", 0.71, 1, true),
+            app(L"Music Player", 0.52, 5), app(L"Service Host", 0.48, 74, true), app(L"Windows Explorer", 0.31, 2, true), app(L"Desktop Window Manager", 0.24, 1, true), app(L"Cloud Sync", 0.19, 2, false, false),
+            app(L"Antimalware Service", 0.18, 1, true), app(L"Keyboard Lights", 0.11, 2, false, false)};
+}
+
+std::vector<DriverInfo> drivers(uint32_t now) {
+    const auto driver = [now](const wchar_t* device, const wchar_t* kind, const wchar_t* provider, const wchar_t* version, uint32_t age, uint32_t problem = 0) {
+        return DriverInfo{device, kind, provider, version, version[0] ? now - age * kDay : 0, problem, 1};
+    };
+    return tidyDrivers({driver(L"Example RTX Graphics", L"Display", L"NVIDIA", L"32.0.15.6614", 210), driver(L"Studio Audio", L"MEDIA", L"Example Audio Inc.", L"6.0.9612.1", 890),
+                        driver(L"Wi-Fi 6E Adapter", L"Net", L"Intel", L"23.40.0.4", 340), driver(L"Bluetooth Radio", L"Bluetooth", L"Intel", L"23.40.0.2", 352), driver(L"Gigabit Network Adapter", L"Net", L"Example Networks", L"10.68.815.2023", 610),
+                        driver(L"Drawing Tablet", L"HIDClass", L"Example Pens", L"16.3.2.3", 1240), driver(L"Unknown USB device", L"USB", L"", L"", 0, 28), driver(L"NVMe Controller", L"SCSIAdapter", L"Microsoft", L"10.0.26100.1", 900)});
+}
+std::vector<DriverUpdate> driverUpdates(uint32_t now) { return {{L"Intel - Net - 23.60.1.2", L"Intel", now - 40 * kDay}}; }
+
 }  // namespace dilim::demo
