@@ -6,6 +6,15 @@ One 1.3 MB program. No background service, no telemetry, installer optional.</p>
 
 *Dilim* is Turkish for "slice". All screenshots show invented demo data (`Dilim.exe --demo`).
 
+## Download
+
+Get it from the [latest release](https://github.com/ahmet4kadir/dilim/releases/latest). Windows 10 (1809) or later, 64-bit.
+
+- **Dilim.exe** runs as it is, nothing to install.
+- **Dilim-Setup.exe** adds a Start menu entry and an uninstaller, for your user only.
+
+Neither file is signed, so SmartScreen may warn when you open it. GitHub Actions builds both from the source code here, and the release page lists their SHA-256 checksums.
+
 ## What it does
 
 - **Scans several disks at the same time** and shows them side by side, drawn to one common scale, or together in one list. A scan can be cancelled at any moment.
