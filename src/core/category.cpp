@@ -21,6 +21,7 @@ constexpr auto makeTable() {
         {"cab", Apps}, {"pak", Apps}, {"ucas", Apps}, {"utoc", Apps}, {"vpk", Apps}, {"bundle", Apps}, {"assets", Apps},
         {"ress", Apps}, {"forge", Apps}, {"rpf", Apps}, {"ba2", Apps}, {"bsa", Apps}, {"wad", Apps}, {"big", Apps},
         {"cas", Apps}, {"psarc", Apps}, {"apk", Apps}, {"ocx", Apps}, {"mui", Apps},
+        {"rpkg", Apps}, {"scs", Apps}, {"nxa", Apps}, {"grp", Apps}, {"blp", Apps}, {"bank", Apps},
         // video
         {"mp4", Video}, {"mkv", Video}, {"avi", Video}, {"mov", Video}, {"wmv", Video}, {"webm", Video}, {"flv", Video},
         {"m4v", Video}, {"mpg", Video}, {"mpeg", Video}, {"m2ts", Video}, {"vob", Video}, {"3gp", Video},
@@ -47,7 +48,7 @@ constexpr auto makeTable() {
         {"luau", Code}, {"json", Code}, {"xml", Code}, {"yml", Code}, {"yaml", Code}, {"html", Code}, {"css", Code},
         {"map", Code}, {"obj", Code}, {"o", Code}, {"lib", Code}, {"a", Code}, {"pdb", Code}, {"ipch", Code},
         {"pch", Code}, {"nupkg", Code}, {"sql", Code}, {"db", Code}, {"sqlite", Code}, {"pack", Code}, {"idx", Code},
-        {"php", Code}, {"sh", Code}, {"ps1", Code}, {"vue", Code}, {"wasm", Code},
+        {"php", Code}, {"sh", Code}, {"ps1", Code}, {"vue", Code}, {"wasm", Code}, {"gguf", Code}, {"safetensors", Code}, {"onnx", Code},
         // disk images, virtual machines
         {"iso", DiskImages}, {"img", DiskImages}, {"vhd", DiskImages}, {"vhdx", DiskImages}, {"vdi", DiskImages},
         {"vmdk", DiskImages}, {"qcow2", DiskImages}, {"wim", DiskImages}, {"esd", DiskImages}, {"dmg", DiskImages},
@@ -67,7 +68,7 @@ std::wstring_view extensionOf(std::wstring_view name) {
 
 Category categoryOf(std::wstring_view name) {
     const auto ext = extensionOf(name);
-    char buf[8];
+    char buf[12];
     if (ext.empty() || ext.size() > sizeof buf) return Category::Other;
     for (size_t i = 0; i < ext.size(); ++i) {
         if (ext[i] >= 0x80) return Category::Other;

@@ -73,7 +73,7 @@ void App::overview(RectF r) {
             g.icon(icon::Folder, {c.x + 16, c.y + 16, 20, 24}, ui.theme->accent);
         }
         const std::wstring name = folder ? cards[i].root : v.root.substr(0, 2) + (v.label.empty() ? L"" : L"  " + v.label);
-        g.text(name, {c.x + 48, c.y + 12, c.w - 150, 32}, Font::Title, ui.theme->text);
+        g.path(name, {c.x + 48, c.y + 12, c.w - 150, 32}, Font::Title, ui.theme->text);
         const double used = v.total ? double(v.used()) / double(v.total) : 0;
         g.text(trf(S::UsedPercent, {formatPercent(used)}), {c.x + c.w - 118, c.y + 12, 102, 32}, Font::Body, ui.theme->dim, Align::Right);
         ui.bar({c.x + 18, c.y + 58, c.w - 36, 10}, used, used > 0.9 ? ui.theme->serious : ui.theme->accent);

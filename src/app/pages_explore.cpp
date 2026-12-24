@@ -152,7 +152,8 @@ void App::treePane(RectF r) {
                 else if (n.flags & kDenied) flag = S::FlagDenied;
                 else if ((n.flags & kCloud) && !dir) flag = S::FlagCloud;
                 const float w = c.x + c.w - x - 24;
-                g.text(label, {x + 24, c.y, w, c.h}, row.ref.node == 0 ? Font::Strong : Font::Body, ui.theme->text);
+                if (row.ref.node == 0) g.path(label, {x + 24, c.y, w, c.h}, Font::Strong, ui.theme->text);
+                else g.text(label, {x + 24, c.y, w, c.h}, Font::Body, ui.theme->text);
                 if (flag != S::Count) {
                     const float used = g.measure(label, Font::Body) + 10;
                     if (used < w) g.text(tr(flag), {x + 24 + used, c.y, w - used, c.h}, Font::Small, ui.theme->dim);
@@ -223,7 +224,9 @@ void App::drawTreemap(RectF r) {
         const auto& t = session.tree(p.ref);
         RectF body = p.rect;
         if (zoom_.node == kNoNode && body.w > 40) {
-            g.text(t.name(p.ref.node) + L"  " + formatSize(t.node(p.ref.node).alloc), {body.x + 2, body.y, body.w - 4, 24}, Font::Strong, th.text);
+            const std::wstring size = formatSize(t.node(p.ref.node).alloc);
+            const std::wstring name = elidePath(t.name(p.ref.node), [&](std::wstring_view n) { return g.measure(std::wstring(n) + L"  " + size, Font::Strong) <= body.w - 4; });
+            g.text(name + L"  " + size, {body.x + 2, body.y, body.w - 4, 24}, Font::Strong, th.text);
             body.y += 26;
             body.h -= 26;
         }
