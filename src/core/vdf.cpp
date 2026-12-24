@@ -2,7 +2,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 // Reads a quoted token starting at text[i] == '"'. Leaves i after the quote.
 bool quoted(std::string_view text, size_t& i, std::string& out) {
@@ -83,4 +83,4 @@ std::string jsonString(std::string_view text, std::string_view key) {
     return {};
 }
 
-}  // namespace atlas
+}  // namespace dilim

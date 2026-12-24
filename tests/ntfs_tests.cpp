@@ -2,7 +2,7 @@
 #include "support.h"
 
 using namespace test;
-using namespace atlas::ntfs;
+using namespace dilim::ntfs;
 
 namespace {
 // Writes file records the way NTFS lays them out on disk.

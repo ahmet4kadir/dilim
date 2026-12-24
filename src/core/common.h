@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace atlas {
+namespace dilim {
 
 // Append-only array backed by a large address-space reservation. Pages are
 // committed as the array grows, so growing never copies and never needs twice
@@ -88,4 +88,4 @@ inline uint32_t unixNow() {
     return unixFromFiletime((int64_t(ft.dwHighDateTime) << 32) | ft.dwLowDateTime);
 }
 
-}  // namespace atlas
+}  // namespace dilim

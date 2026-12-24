@@ -2,7 +2,7 @@
 
 #include <cwchar>
 
-namespace atlas {
+namespace dilim {
 namespace {
 bool g_comma = false;
 }
@@ -174,4 +174,4 @@ std::wstring formatPercent(double f) {
     return buf;
 }
 
-}  // namespace atlas
+}  // namespace dilim

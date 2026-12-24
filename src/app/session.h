@@ -16,7 +16,7 @@
 #include "../platform/scanner.h"
 #include "../platform/store.h"
 
-namespace atlas {
+namespace dilim {
 
 struct Environment {
     Protection protection;
@@ -155,4 +155,4 @@ Environment environment(uint32_t now);
 std::vector<Snapshot> history(uint32_t now);
 }  // namespace demo
 
-}  // namespace atlas
+}  // namespace dilim

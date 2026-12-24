@@ -10,7 +10,7 @@
 #include "../core/text.h"
 #include "volumes.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -139,4 +139,4 @@ bool emptyBin(const std::wstring& root, HWND owner) {
     return SUCCEEDED(SHEmptyRecycleBinW(owner, root.c_str(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND));
 }
 
-}  // namespace atlas
+}  // namespace dilim

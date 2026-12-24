@@ -30,7 +30,7 @@ public:
         wchar_t temp[MAX_PATH], full[1024];
         GetTempPathW(MAX_PATH, temp);
         GetLongPathNameW(temp, full, 1024);
-        root = std::wstring(full) + L"DiskAtlasTest-" + std::wstring(id + 1, 36);
+        root = std::wstring(full) + L"DilimTest-" + std::wstring(id + 1, 36);
         REQUIRE(fs::create_directory(root));
     }
     ~Sandbox() {
@@ -232,8 +232,8 @@ TEST_SUITE("platform") {
     // Needs administrator rights and a scratch NTFS volume; CI provides both.
     TEST_CASE("the MFT scan agrees with the folder scan") {
         wchar_t volume[8] = {};
-        if (!GetEnvironmentVariableW(L"ATLAS_TEST_VOLUME", volume, 8)) {
-            MESSAGE("skipped: ATLAS_TEST_VOLUME is not set");
+        if (!GetEnvironmentVariableW(L"DILIM_TEST_VOLUME", volume, 8)) {
+            MESSAGE("skipped: DILIM_TEST_VOLUME is not set");
             return;
         }
         ScanProgress p1, p2;

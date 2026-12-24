@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace atlas {
+namespace dilim {
 namespace {
 void check(HRESULT hr) {
     if (FAILED(hr)) throw std::runtime_error("Direct2D is not available");
@@ -69,11 +69,11 @@ ID2D1SolidColorBrush* Gfx::brush(Color c) {
 
 void Gfx::fill(RectF r, Color c, float radius) {
     if (r.w <= 0 || r.h <= 0) return;
-    if (radius > 0) target_->FillRoundedRectangle({atlas::toD2D(r), std::min(radius, r.w / 2), std::min(radius, r.h / 2)}, brush(c));
-    else target_->FillRectangle(atlas::toD2D(r), brush(c));
+    if (radius > 0) target_->FillRoundedRectangle({dilim::toD2D(r), std::min(radius, r.w / 2), std::min(radius, r.h / 2)}, brush(c));
+    else target_->FillRectangle(dilim::toD2D(r), brush(c));
 }
 void Gfx::stroke(RectF r, Color c, float radius, float width) {
-    const auto d = atlas::toD2D(inset(r, width / 2, width / 2));
+    const auto d = dilim::toD2D(inset(r, width / 2, width / 2));
     if (radius > 0) target_->DrawRoundedRectangle({d, radius, radius}, brush(c), width);
     else target_->DrawRectangle(d, brush(c), width);
 }
@@ -86,7 +86,7 @@ void Gfx::text(std::wstring_view s, RectF r, Font f, Color c, Align a) {
     format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     format->SetTextAlignment(a == Align::Left ? DWRITE_TEXT_ALIGNMENT_LEADING : a == Align::Right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_CENTER);
-    target_->DrawText(s.data(), static_cast<UINT32>(s.size()), format, atlas::toD2D(r), brush(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    target_->DrawText(s.data(), static_cast<UINT32>(s.size()), format, dilim::toD2D(r), brush(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 float Gfx::paragraph(std::wstring_view s, float x, float y, float width, Font f, Color c, bool draw) {
     auto* format = formats_[int(f)].Get();
@@ -100,6 +100,22 @@ float Gfx::paragraph(std::wstring_view s, float x, float y, float width, Font f,
     layout->GetMetrics(&m);
     return m.height;
 }
+void Gfx::logo(float x, float y, float size) {
+    const float u = size / 256;
+    const auto part = [&](float l, float t, float r, float b, Color c) { fill({x + l * u, y + t * u, (r - l) * u, (b - t) * u}, c); };
+    const Color tile{0x1F2A49};
+    fill({x, y, size, size}, tile, 56 * u);
+    ComPtr<ID2D1EllipseGeometry> disk;
+    if (FAILED(factory_->CreateEllipseGeometry({{x + 128 * u, y + 128 * u}, 98 * u, 98 * u}, &disk))) return;
+    D2D1_LAYER_PARAMETERS clip = D2D1::LayerParameters(D2D1::InfiniteRect(), disk.Get());
+    target_->PushLayer(clip, nullptr);
+    part(20, 20, 121, 236, {0x4C95FA});
+    part(135, 20, 236, 131, {0xFB8550});
+    part(135, 145, 178, 236, {0x2ECFA0});
+    part(192, 145, 236, 236, {0xFBC53D});
+    target_->PopLayer();
+    circle(x + 128 * u, y + 128 * u, 29 * u, tile);
+}
 void Gfx::icon(wchar_t g, RectF r, Color c, bool tiny) { text({&g, 1}, r, tiny ? Font::IconSmall : Font::Icon, c, Align::Center); }
 
 float Gfx::measure(std::wstring_view s, Font f) {
@@ -111,7 +127,7 @@ float Gfx::measure(std::wstring_view s, Font f) {
     layout->GetMetrics(&m);
     return m.widthIncludingTrailingWhitespace;
 }
-void Gfx::pushClip(RectF r) { target_->PushAxisAlignedClip(atlas::toD2D(r), D2D1_ANTIALIAS_MODE_ALIASED); }
+void Gfx::pushClip(RectF r) { target_->PushAxisAlignedClip(dilim::toD2D(r), D2D1_ANTIALIAS_MODE_ALIASED); }
 void Gfx::popClip() { target_->PopAxisAlignedClip(); }
 
-}  // namespace atlas
+}  // namespace dilim

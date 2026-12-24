@@ -6,7 +6,7 @@
 #include "../core/text.h"
 #include "environment.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 constexpr size_t kKeepPerDisk = 40;
 }
@@ -81,4 +81,4 @@ void Store::clearHistory() const {
     for (const auto& i : snapshots()) DeleteFileW(i.file.c_str());
 }
 
-}  // namespace atlas
+}  // namespace dilim

@@ -4,10 +4,11 @@
 #include "../core/treemap.h"
 
 #include <d2d1.h>
+#include <d2d1helper.h>
 #include <dwrite.h>
 #include <wrl/client.h>
 
-namespace atlas {
+namespace dilim {
 
 using Microsoft::WRL::ComPtr;
 
@@ -47,6 +48,8 @@ public:
     void text(std::wstring_view s, RectF r, Font f, Color c, Align a = Align::Left);
     // Wrapped text; returns the height used.
     float paragraph(std::wstring_view s, float x, float y, float width, Font f, Color c, bool draw = true);
+    // The app icon as vectors, sharp at any scale. Same drawing as docs/logo.svg.
+    void logo(float x, float y, float size);
     void icon(wchar_t glyph, RectF r, Color c, bool tiny = false);
     float measure(std::wstring_view s, Font f);
     void pushClip(RectF r);
@@ -64,4 +67,4 @@ private:
 inline RectF inset(RectF r, float x, float y) { return {r.x + x, r.y + y, r.w - 2 * x, r.h - 2 * y}; }
 inline D2D1_RECT_F toD2D(RectF r) { return {r.x, r.y, r.x + r.w, r.y + r.h}; }
 
-}  // namespace atlas
+}  // namespace dilim

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atlas {
+namespace dilim {
 
 void Ui::beginFrame(RectF area) {
     window = area;
@@ -209,4 +209,4 @@ void Ui::endScroll() {
     clips_.pop_back();
 }
 
-}  // namespace atlas
+}  // namespace dilim

@@ -12,7 +12,7 @@
 #include "../core/vdf.h"
 #include "volumes.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -346,4 +346,4 @@ std::vector<BinInfo> loadBins(const Forest& forest) {
     return out;
 }
 
-}  // namespace atlas
+}  // namespace dilim

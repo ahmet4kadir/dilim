@@ -5,7 +5,7 @@
 #include "session.h"
 #include "ui.h"
 
-namespace atlas {
+namespace dilim {
 
 enum class Page : uint8_t { Overview, Explore, Files, Types, Cleanup, History, Settings, Count };
 
@@ -119,4 +119,4 @@ private:
     uint32_t seenGeneration_ = 0;
 };
 
-}  // namespace atlas
+}  // namespace dilim

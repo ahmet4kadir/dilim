@@ -4,13 +4,13 @@
     {
       "name": "release",
       "generator": "Ninja",
-      "binaryDir": "$env{ATLAS_BUILD_ROOT}build/release",
+      "binaryDir": "$env{DILIM_BUILD_ROOT}build/release",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
       "name": "debug",
       "generator": "Ninja",
-      "binaryDir": "$env{ATLAS_BUILD_ROOT}build/debug",
+      "binaryDir": "$env{DILIM_BUILD_ROOT}build/debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     }
   ],

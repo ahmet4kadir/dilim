@@ -5,7 +5,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 struct Entry {
     std::string_view ext;
@@ -78,4 +78,4 @@ Category categoryOf(std::wstring_view name) {
     return it != kTable.end() && it->ext == key ? it->cat : Category::Other;
 }
 
-}  // namespace atlas
+}  // namespace dilim

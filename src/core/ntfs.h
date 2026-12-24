@@ -7,7 +7,7 @@
 
 #include "tree.h"
 
-namespace atlas::ntfs {
+namespace dilim::ntfs {
 
 struct Run {
     uint64_t vcn, length;  // in clusters
@@ -67,4 +67,4 @@ private:
     std::string names_;
 };
 
-}  // namespace atlas::ntfs
+}  // namespace dilim::ntfs

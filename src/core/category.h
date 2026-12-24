@@ -2,7 +2,7 @@
 #pragma once
 #include "common.h"
 
-namespace atlas {
+namespace dilim {
 
 enum class Category : uint8_t { Other, Apps, Video, Images, Archives, Audio, Documents, Code, DiskImages, Count };
 constexpr int kCategoryCount = static_cast<int>(Category::Count);
@@ -11,4 +11,4 @@ constexpr int kCategoryCount = static_cast<int>(Category::Count);
 std::wstring_view extensionOf(std::wstring_view name);
 Category categoryOf(std::wstring_view name);
 
-}  // namespace atlas
+}  // namespace dilim

@@ -2,14 +2,14 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 struct Pair {
     const wchar_t* text[2];
 };
 constexpr Pair kStrings[] = {
 #define X(id, en, tr) {{en, tr}},
-    ATLAS_STRINGS(X)
+    DILIM_STRINGS(X)
 #undef X
 };
 static_assert(std::size(kStrings) == static_cast<size_t>(S::Count));
@@ -41,4 +41,4 @@ const wchar_t* tr(S id) { return tr(id, g_language); }
 std::wstring format(const wchar_t* p, std::initializer_list<std::wstring_view> args) { return formatImpl(p, args); }
 std::wstring Text::str() const { return id == S::Count ? std::wstring() : formatImpl(tr(id), args); }
 
-}  // namespace atlas
+}  // namespace dilim

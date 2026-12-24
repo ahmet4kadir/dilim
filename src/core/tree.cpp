@@ -4,7 +4,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 constexpr size_t kNameCacheSlots = 1u << 16;
 
@@ -213,4 +213,4 @@ void FileTree::remove(NodeId id) {
     }
 }
 
-}  // namespace atlas
+}  // namespace dilim

@@ -1,9 +1,9 @@
-// Settings and scan history in %LOCALAPPDATA%\DiskAtlas.
+// Settings and scan history in %LOCALAPPDATA%\Dilim.
 #pragma once
 #include "../core/history.h"
 #include "../core/strings.h"
 
-namespace atlas {
+namespace dilim {
 
 struct Settings {
     Language language = Language::English;
@@ -33,4 +33,4 @@ private:
     std::wstring folder_, history_;
 };
 
-}  // namespace atlas
+}  // namespace dilim

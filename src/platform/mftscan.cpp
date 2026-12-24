@@ -9,7 +9,7 @@
 #include "../core/ntfs.h"
 #include "scanner.h"
 
-namespace atlas::detail {
+namespace dilim::detail {
 namespace {
 
 bool readAt(HANDLE volume, uint64_t offset, void* buffer, DWORD size) {
@@ -141,4 +141,4 @@ bool scanMft(const Volume& v, FileTree& tree, ScanProgress& progress, std::wstri
     return true;
 }
 
-}  // namespace atlas::detail
+}  // namespace dilim::detail

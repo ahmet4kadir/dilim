@@ -6,7 +6,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 
 bool matchPattern(std::wstring_view s, std::wstring_view p) {
     size_t i = 0, j = 0, star = std::wstring_view::npos, mark = 0;
@@ -120,4 +120,4 @@ TypeSummary summarizeTypes(const Forest& forest, size_t maxExtensions) {
     return s;
 }
 
-}  // namespace atlas
+}  // namespace dilim

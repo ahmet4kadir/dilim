@@ -3,7 +3,7 @@
 #pragma once
 #include "strings.h"
 
-namespace atlas {
+namespace dilim {
 
 // Locations the rules need to know. Filled in by the platform layer, or by a
 // test with made-up paths.
@@ -33,4 +33,4 @@ private:
     KnownPaths p_;
 };
 
-}  // namespace atlas
+}  // namespace dilim

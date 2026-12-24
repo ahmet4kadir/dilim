@@ -8,7 +8,7 @@
 #include "../core/scanflags.h"
 #include "volumes.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 
 using Digest = std::array<uint8_t, 32>;
@@ -98,4 +98,4 @@ std::vector<std::vector<NodeRef>> confirmDuplicates(const Forest& forest, const 
     return out;
 }
 
-}  // namespace atlas
+}  // namespace dilim

@@ -5,7 +5,7 @@
 #include "../core/text.h"
 #include "app.h"
 
-namespace atlas {
+namespace dilim {
 
 namespace {
 wchar_t groupIcon(Group gr) {
@@ -625,7 +625,7 @@ void App::settings(RectF r) {
     }
     g.icon(icon::Shield, {r.x + 16, y + 2, 20, 22}, ui.theme->good);
     g.paragraph(tr(S::SetPrivacy), r.x + 46, y + 4, r.w - 60, Font::Body, ui.theme->dim);
-    g.text(L"DiskAtlas " ATLAS_VERSION, {r.x + 46, y + 30, 300, 22}, Font::Small, ui.theme->dim);
+    g.text(L"Dilim " DILIM_VERSION, {r.x + 46, y + 30, 300, 22}, Font::Small, ui.theme->dim);
     ui.endScroll();
     if (changed) {
         applySettings();
@@ -633,4 +633,4 @@ void App::settings(RectF r) {
     }
 }
 
-}  // namespace atlas
+}  // namespace dilim

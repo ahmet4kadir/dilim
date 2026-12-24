@@ -4,7 +4,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 
 void UsageIndex::add(std::wstring_view path, uint32_t time, Source source) {
     if (!path.empty() && time) records_.push_back({fold(path), time, source});
@@ -95,4 +95,4 @@ bool touchedInBulk(const FileTree& t, NodeId file) {
     return files >= 8 && together * 5 >= files * 4;
 }
 
-}  // namespace atlas
+}  // namespace dilim

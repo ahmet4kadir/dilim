@@ -2,7 +2,7 @@
 
 #include <winioctl.h>
 
-namespace atlas {
+namespace dilim {
 
 std::wstring extendedPath(std::wstring_view p) {
     if (p.starts_with(L"\\\\")) return std::wstring(p);
@@ -67,4 +67,4 @@ bool isElevated() {
     return GetTokenInformation(token.h, TokenElevation, &e, sizeof e, &got) && e.TokenIsElevated;
 }
 
-}  // namespace atlas
+}  // namespace dilim

@@ -2,7 +2,7 @@
 #pragma once
 #include "../core/rules.h"
 
-namespace atlas {
+namespace dilim {
 
 KnownPaths loadKnownPaths();
 std::vector<InstalledApp> loadInstalledApps();
@@ -12,4 +12,4 @@ std::vector<BinInfo> loadBins(const Forest& forest);
 std::string readFile(const std::wstring& path, size_t limit = 64u << 20);  // empty on failure
 bool writeFile(const std::wstring& path, std::string_view data);           // atomic replace
 
-}  // namespace atlas
+}  // namespace dilim

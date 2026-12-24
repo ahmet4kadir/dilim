@@ -8,7 +8,7 @@
 #include "../core/text.h"
 #include "../platform/environment.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 
 std::wstring environmentVariable(const wchar_t* name) {
@@ -17,10 +17,10 @@ std::wstring environmentVariable(const wchar_t* name) {
     return n && n < 1024 ? std::wstring(buf, n) : std::wstring();
 }
 std::wstring dataFolder() {
-    if (auto d = environmentVariable(L"DISKATLAS_DATA"); !d.empty()) return d;  // development
+    if (auto d = environmentVariable(L"DILIM_DATA"); !d.empty()) return d;  // development
     PWSTR p = nullptr;
     std::wstring r;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) r = std::wstring(p) + L"\\DiskAtlas";
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) r = std::wstring(p) + L"\\Dilim";
     CoTaskMemFree(p);
     return r;
 }
@@ -38,7 +38,7 @@ std::shared_ptr<const Environment> loadEnvironment(const Forest& forest) {
 
 Session::Session(bool isDemo, std::function<void()> wake)
     : demo(isDemo), elevated(isElevated()), store(dataFolder()), settings(isDemo ? Settings{} : store.loadSettings()), wake_(std::move(wake)),
-      sandbox_(environmentVariable(L"DISKATLAS_SANDBOX")) {
+      sandbox_(environmentVariable(L"DILIM_SANDBOX")) {
     refreshVolumes();
     for (const auto& v : volumes)
         if (!v.removable) chosen.insert(v.root);
@@ -144,7 +144,7 @@ void Session::scan(const std::vector<std::wstring>& roots) {
         start([this, id = d.id, root, progress = d.progress, options = ScanOptions{.allowMft = true, .gentle = settings.gentle}] {
             auto result = std::make_shared<ScanResult>();
             try {
-                *result = atlas::scan(root, options, *progress);
+                *result = dilim::scan(root, options, *progress);
             } catch (const std::exception&) {
                 result->cancelled = true;  // out of memory: drop the partial tree
             }
@@ -410,4 +410,4 @@ void Session::clearHistory() {
     snapshots.clear();
 }
 
-}  // namespace atlas
+}  // namespace dilim

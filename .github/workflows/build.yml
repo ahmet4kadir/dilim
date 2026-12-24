@@ -35,26 +35,26 @@ jobs:
       - name: Test
         shell: pwsh
         env:
-          ATLAS_TEST_VOLUME: 'T:\'
+          DILIM_TEST_VOLUME: 'T:\'
         run: ctest --preset ${{ matrix.config }} --no-tests=error
 
       - name: Compare both scan modes on the runner's own disk
         if: matrix.config == 'release'
         shell: pwsh
         run: |
-          ./build/release/atlas-cli.exe C:\
-          ./build/release/atlas-cli.exe --no-mft --fast C:\
+          ./build/release/dilim-cli.exe C:\
+          ./build/release/dilim-cli.exe --no-mft --fast C:\
 
       - name: Measure the program
         if: matrix.config == 'release'
         shell: pwsh
-        run: ./tools/measure.ps1 -Exe build/release/DiskAtlas.exe
+        run: ./tools/measure.ps1 -Exe build/release/Dilim.exe
 
       - uses: actions/upload-artifact@v4
         if: matrix.config == 'release'
         with:
-          name: DiskAtlas
-          path: build/release/DiskAtlas.exe
+          name: Dilim
+          path: build/release/Dilim.exe
           if-no-files-found: error
 
   release:
@@ -66,9 +66,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: DiskAtlas
+          name: Dilim
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} DiskAtlas.exe --repo ${{ github.repository }} --generate-notes
+        run: gh release create ${{ github.ref_name }} Dilim.exe --repo ${{ github.repository }} --generate-notes

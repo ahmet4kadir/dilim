@@ -4,7 +4,7 @@
 
 #include "tree.h"
 
-namespace atlas {
+namespace dilim {
 
 using Forest = std::vector<const FileTree*>;  // one tree per scanned disk
 
@@ -35,4 +35,4 @@ struct TypeSummary {
 };
 TypeSummary summarizeTypes(const Forest& forest, size_t maxExtensions = 300);
 
-}  // namespace atlas
+}  // namespace dilim

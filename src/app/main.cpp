@@ -16,7 +16,7 @@
 #include "../platform/volumes.h"
 #include "app.h"
 
-using namespace atlas;
+using namespace dilim;
 
 namespace {
 
@@ -73,12 +73,17 @@ public:
         WNDCLASSEXW c{sizeof c};
         c.lpfnWndProc = &MainWindow::proc;
         c.hInstance = inst;
-        c.hIcon = c.hIconSm = LoadIconW(inst, MAKEINTRESOURCEW(1));
+        const auto icon = [&](int metric) {
+            const int n = GetSystemMetrics(metric);
+            return static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, n, n, LR_SHARED));
+        };
+        c.hIcon = icon(SM_CXICON);
+        c.hIconSm = icon(SM_CXSMICON);
         c.style = CS_DBLCLKS;
-        c.lpszClassName = L"DiskAtlasWindow";
+        c.lpszClassName = L"DilimWindow";
         RegisterClassExW(&c);
         const float scale = float(GetDpiForSystem()) / 96;
-        CreateWindowExW(0, c.lpszClassName, options_.demo ? L"DiskAtlas (demo)" : L"DiskAtlas", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowExW(0, c.lpszClassName, options_.demo ? L"Dilim (demo)" : L"Dilim", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                         int(float(session_.settings.width) * scale), int(float(session_.settings.height) * scale), nullptr, nullptr, inst, this);
         if (!hwnd_) return 1;
         app_.setWindow(hwnd_);
@@ -429,7 +434,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int show) {
         const Options o = parseCommandLine();
         code = o.capture.empty() ? MainWindow(o).run(show) : capture(o);
     } catch (const std::exception& e) {
-        MessageBoxA(nullptr, e.what(), "DiskAtlas", MB_ICONERROR);
+        MessageBoxA(nullptr, e.what(), "Dilim", MB_ICONERROR);
     }
     if (SUCCEEDED(com)) CoUninitialize();
     return code;

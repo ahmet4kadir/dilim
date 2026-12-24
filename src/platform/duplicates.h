@@ -2,7 +2,7 @@
 #pragma once
 #include "../core/rules.h"
 
-namespace atlas {
+namespace dilim {
 
 struct DuplicateProgress {
     std::atomic<uint64_t> bytesRead{0};
@@ -14,4 +14,4 @@ struct DuplicateProgress {
 std::vector<std::vector<NodeRef>> confirmDuplicates(const Forest& forest, const std::vector<std::vector<NodeRef>>& candidates, bool gentle,
                                                     DuplicateProgress& progress);
 
-}  // namespace atlas
+}  // namespace dilim

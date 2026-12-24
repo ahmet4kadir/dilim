@@ -4,13 +4,13 @@ param([Parameter(Mandatory)][ValidatePattern('^[A-Z]$')][string]$Letter)
 $ErrorActionPreference = 'Stop'
 if (Test-Path "${Letter}:\") { throw "Drive ${Letter}: is already in use." }
 
-$disk = Join-Path ([IO.Path]::GetTempPath()) "atlas-test-$PID.vhdx"
+$disk = Join-Path ([IO.Path]::GetTempPath()) "dilim-test-$PID.vhdx"
 @"
 create vdisk file="$disk" maximum=400 type=expandable
 select vdisk file="$disk"
 attach vdisk
 create partition primary
-format fs=ntfs quick label=AtlasTest
+format fs=ntfs quick label=DilimTest
 assign letter=$Letter
 "@ | diskpart
 if ($LASTEXITCODE) { throw 'diskpart failed' }

@@ -11,7 +11,7 @@
 #include "../src/platform/environment.h"
 #include "../src/platform/scanner.h"
 
-using namespace atlas;
+using namespace dilim;
 
 static void printMemory(const char* when) {
     PROCESS_MEMORY_COUNTERS_EX m{};
@@ -95,7 +95,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a.starts_with(L"--")) return printf("unknown option\n"), 2;
         else roots.emplace_back(a);
     }
-    if (roots.empty()) return printf("usage: atlas-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n"), 2;
+    if (roots.empty()) return printf("usage: dilim-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n"), 2;
     exposeCloudPlaceholders();
     printMemory("start");
 

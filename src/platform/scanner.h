@@ -5,7 +5,7 @@
 #include "../core/tree.h"
 #include "volumes.h"
 
-namespace atlas {
+namespace dilim {
 
 enum class ScanMode : uint8_t { Directory, Mft };
 
@@ -39,4 +39,4 @@ bool scanMft(const Volume& volume, FileTree& tree, ScanProgress& progress, std::
 void scanDirectories(FileTree& tree, unsigned threads, bool gentle, ScanProgress& progress);
 }  // namespace detail
 
-}  // namespace atlas
+}  // namespace dilim

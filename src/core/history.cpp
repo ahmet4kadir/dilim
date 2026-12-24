@@ -7,7 +7,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 constexpr size_t kMaxFolders = 6000;
 constexpr int kMaxDepth = 10;
@@ -62,7 +62,7 @@ Snapshot makeSnapshot(const FileTree& t, uint32_t time) {
 }
 
 std::string serialize(const Snapshot& s) {
-    std::string out = "DiskAtlas 1\n";
+    std::string out = "Dilim 1\n";
     out += toWtf8(s.root) + '\n';
     for (const uint64_t v : {uint64_t(s.serial), uint64_t(s.time), uint64_t(s.mft), s.total, s.used, s.free}) out += std::to_string(v) + ' ';
     out += '\n';
@@ -75,7 +75,7 @@ std::string serialize(const Snapshot& s) {
 }
 
 std::optional<Snapshot> parseSnapshot(std::string_view text, bool headerOnly) {
-    if (nextLine(text) != "DiskAtlas 1") return std::nullopt;
+    if (nextLine(text) != "Dilim 1") return std::nullopt;
     Snapshot s;
     s.root = toWide(nextLine(text));
     auto header = nextLine(text);
@@ -141,4 +141,4 @@ std::vector<Change> compare(const Snapshot& a, const Snapshot& b, uint64_t minDe
     return out;
 }
 
-}  // namespace atlas
+}  // namespace dilim

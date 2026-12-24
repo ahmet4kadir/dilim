@@ -1,7 +1,7 @@
 #pragma once
 #include "../core/common.h"
 
-namespace atlas {
+namespace dilim {
 
 struct Volume {
     std::wstring root;    // "C:\"
@@ -41,4 +41,4 @@ struct Handle {
 
 std::wstring extendedPath(std::wstring_view path);  // adds \\?\ for long paths
 
-}  // namespace atlas
+}  // namespace dilim

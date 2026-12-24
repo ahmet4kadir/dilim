@@ -5,7 +5,7 @@
 #include "../core/text.h"
 #include "session.h"
 
-namespace atlas::demo {
+namespace dilim::demo {
 namespace {
 
 constexpr uint64_t KB = 1024, MB = KB * 1024, GB = MB * 1024;
@@ -245,4 +245,4 @@ std::vector<Snapshot> history(uint32_t now) {
     return out;
 }
 
-}  // namespace atlas::demo
+}  // namespace dilim::demo

@@ -6,7 +6,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 
 S groupName(Group g) {
     constexpr S n[] = {S::GroupTemp, S::GroupCache, S::GroupDownloads, S::GroupDuplicates, S::GroupDeveloper, S::GroupUnused, S::GroupGames, S::GroupBin};
@@ -718,4 +718,4 @@ Plan planItems(const Forest& forest, const std::vector<const Suggestion*>& chose
     return plan;
 }
 
-}  // namespace atlas
+}  // namespace dilim

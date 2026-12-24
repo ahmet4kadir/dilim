@@ -8,7 +8,7 @@
 #include "../core/text.h"
 #include "scanner.h"
 
-namespace atlas::detail {
+namespace dilim::detail {
 namespace {
 
 struct Pending {
@@ -191,4 +191,4 @@ void scanDirectories(FileTree& tree, unsigned threads, bool gentle, ScanProgress
     DirectoryScanner(tree, gentle, progress).run(threads);
 }
 
-}  // namespace atlas::detail
+}  // namespace dilim::detail

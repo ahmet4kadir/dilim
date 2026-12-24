@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <deque>
 
-namespace atlas {
+namespace dilim {
 
 std::vector<RectF> squarify(const std::vector<double>& w, RectF r) {
     std::vector<RectF> out;
@@ -113,4 +113,4 @@ const TreemapCell* hitTest(const std::vector<TreemapCell>& cells, float x, float
     return best;
 }
 
-}  // namespace atlas
+}  // namespace dilim

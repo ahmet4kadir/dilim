@@ -3,10 +3,10 @@
 #pragma once
 #include "common.h"
 
-namespace atlas {
+namespace dilim {
 
 // clang-format off
-#define ATLAS_STRINGS(X) \
+#define DILIM_STRINGS(X) \
   /* navigation */ \
   X(NavOverview, L"Overview", L"Genel bakış") \
   X(NavExplore, L"Explore", L"Gezgin") \
@@ -199,12 +199,12 @@ namespace atlas {
   X(SetHistory, L"Scan history", L"Tarama geçmişi") \
   X(ClearHistory, L"Delete history", L"Geçmişi sil") \
   X(HistorySize, L"{0} scans, {1}", L"{0} tarama, {1}") \
-  X(SetPrivacy, L"DiskAtlas has no background service, does not start with Windows and never connects to the internet.", L"DiskAtlas arka planda servis çalıştırmaz, Windows ile başlamaz ve internete hiç bağlanmaz.")
+  X(SetPrivacy, L"Dilim has no background service, does not start with Windows and never connects to the internet.", L"Dilim arka planda servis çalıştırmaz, Windows ile başlamaz ve internete hiç bağlanmaz.")
 // clang-format on
 
 enum class S : uint16_t {
 #define X(id, en, tr) id,
-    ATLAS_STRINGS(X)
+    DILIM_STRINGS(X)
 #undef X
         Count
 };
@@ -225,4 +225,4 @@ struct Text {
     std::wstring str() const;
 };
 
-}  // namespace atlas
+}  // namespace dilim

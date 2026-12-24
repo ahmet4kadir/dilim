@@ -44,7 +44,7 @@ TEST_SUITE("protect") {
                  L"C:\\ProgramData\\x", L"D:\\Windows\\System32", L"D:\\$RECYCLE.BIN\\S-1", L"C:\\pagefile.sys", L"C:\\hiberfil.sys",
                  L"C:\\System Volume Information", L"C:\\Windows.old", L"C:\\$WINDOWS.~BT\\x", L"C:\\Users\\alex\\.ssh\\id_rsa",
                  L"C:\\Users\\alex\\NTUSER.DAT", L"C:\\Users\\alex\\AppData\\Roaming\\Microsoft\\Protect", L"C:\\Users\\alex\\AppData\\Local\\Microsoft\\Windows\\UsrClass.dat",
-                 L"D:\\Tools\\DiskAtlas.exe", L"D:\\Tools"}) {
+                 L"D:\\Tools\\Dilim.exe", L"D:\\Tools"}) {
             CAPTURE(std::wstring(path));
             CHECK(p.check(path) == S::WhyProtected);
         }

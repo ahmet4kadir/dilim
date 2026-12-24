@@ -5,7 +5,7 @@
 #include "../core/text.h"
 #include "app.h"
 
-namespace atlas {
+namespace dilim {
 
 void App::addRows(uint16_t tree, NodeId id, uint16_t depth) {
     rows_.push_back({{tree, id}, depth});
@@ -299,4 +299,4 @@ void App::treemapPane(RectF r) {
     else if (ui.clickable(idOf("map"), r, false)) selectInTree(ref);
 }
 
-}  // namespace atlas
+}  // namespace dilim

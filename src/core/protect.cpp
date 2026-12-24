@@ -2,7 +2,7 @@
 
 #include "text.h"
 
-namespace atlas {
+namespace dilim {
 namespace {
 
 bool isLetter(wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z'); }
@@ -102,4 +102,4 @@ bool Protection::inOneDrive(std::wstring_view path) const {
     return false;
 }
 
-}  // namespace atlas
+}  // namespace dilim

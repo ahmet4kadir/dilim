@@ -8,7 +8,7 @@
 #include "category.h"
 #include "common.h"
 
-namespace atlas {
+namespace dilim {
 
 using NodeId = uint32_t;
 constexpr NodeId kNoNode = 0xFFFFFFFF;
@@ -147,4 +147,4 @@ struct NodeRef {
     bool operator==(const NodeRef&) const = default;
 };
 
-}  // namespace atlas
+}  // namespace dilim

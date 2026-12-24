@@ -5,7 +5,7 @@
 
 #include "../core/text.h"
 
-namespace atlas {
+namespace dilim {
 
 App::App(Gfx& gfx, Session& s, Host h) : ui(gfx), g(gfx), session(s), host(std::move(h)) { applySettings(); }
 
@@ -74,12 +74,8 @@ void App::frame(RectF area) {
 void App::navigation(RectF r) {
     g.fill(r, ui.theme->surface);
     g.line(r.w - 0.5f, 0, r.w - 0.5f, r.h, ui.theme->border);
-    // Logo: a small treemap.
-    const float x = 20, y = 22;
-    g.fill({x, y, 11, 22}, ui.theme->series[1], 2);
-    g.fill({x + 13, y, 11, 12}, ui.theme->series[2], 2);
-    g.fill({x + 13, y + 14, 11, 8}, ui.theme->series[3], 2);
-    g.text(L"DiskAtlas", {x + 34, y - 4, 130, 30}, Font::Strong, ui.theme->text);
+    g.logo(18, 18, 32);
+    g.text(L"Dilim", {60, 18, 110, 32}, Font::Title, ui.theme->text);
     struct Item {
         Page page;
         S name;
@@ -277,4 +273,4 @@ void App::reportDialog() {
     if (ui.button(idOf("close"), {r.x + r.w - w, bottom - 36, w, 36}, tr(S::Close), ButtonKind::Primary) || ui.in.key == VK_ESCAPE) session.report.reset();
 }
 
-}  // namespace atlas
+}  // namespace dilim

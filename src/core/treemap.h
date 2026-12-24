@@ -5,7 +5,7 @@
 
 #include "tree.h"
 
-namespace atlas {
+namespace dilim {
 
 struct RectF {
     float x = 0, y = 0, w = 0, h = 0;
@@ -38,4 +38,4 @@ void layoutTreemap(const FileTree& tree, uint16_t treeIndex, NodeId root, RectF 
 // Innermost cell at a point, or nullptr.
 const TreemapCell* hitTest(const std::vector<TreemapCell>& cells, float x, float y);
 
-}  // namespace atlas
+}  // namespace dilim

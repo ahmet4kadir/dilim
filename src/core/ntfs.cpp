@@ -5,7 +5,7 @@
 #include "scanflags.h"
 #include "text.h"
 
-namespace atlas::ntfs {
+namespace dilim::ntfs {
 namespace {
 template <typename T>
 bool read(std::span<const uint8_t> b, size_t at, T& out) {
@@ -293,4 +293,4 @@ uint64_t Assembler::build(FileTree& tree) {
     return files;
 }
 
-}  // namespace atlas::ntfs
+}  // namespace dilim::ntfs

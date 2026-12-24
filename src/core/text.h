@@ -2,7 +2,7 @@
 #pragma once
 #include "common.h"
 
-namespace atlas {
+namespace dilim {
 
 // WTF-8: like UTF-8, but lone surrogates (legal in NTFS names) survive the
 // round trip. A lossy conversion could make us act on the wrong file.
@@ -34,4 +34,4 @@ std::wstring formatPercent(double fraction);       // "12.3%"
 
 void setDecimalComma(bool comma);  // Turkish number style
 
-}  // namespace atlas
+}  // namespace dilim

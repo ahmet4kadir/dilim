@@ -8,16 +8,16 @@
 namespace doctest {
 template <>
 struct StringMaker<std::wstring> {
-    static String convert(const std::wstring& s) { return atlas::toWtf8(s).c_str(); }
+    static String convert(const std::wstring& s) { return dilim::toWtf8(s).c_str(); }
 };
 template <>
-struct StringMaker<atlas::S> {
-    static String convert(atlas::S s) { return s == atlas::S::Count ? "ok" : atlas::toWtf8(atlas::tr(s, atlas::Language::English)).c_str(); }
+struct StringMaker<dilim::S> {
+    static String convert(dilim::S s) { return s == dilim::S::Count ? "ok" : dilim::toWtf8(dilim::tr(s, dilim::Language::English)).c_str(); }
 };
 }  // namespace doctest
 
 namespace test {
-using namespace atlas;
+using namespace dilim;
 
 constexpr uint32_t kNow = 1'790'000'000;  // September 2026
 inline uint32_t daysAgo(uint32_t d) { return kNow - d * kDay; }
@@ -90,7 +90,7 @@ inline KnownPaths fakePaths() {
     p.windows = L"C:\\Windows";
     p.programDirs = {L"C:\\Program Files", L"C:\\Program Files (x86)", L"C:\\ProgramData"};
     p.oneDrives = {L"C:\\Users\\alex\\OneDrive"};
-    p.self = L"D:\\Tools\\DiskAtlas.exe";
+    p.self = L"D:\\Tools\\Dilim.exe";
     return p;
 }
 }  // namespace test

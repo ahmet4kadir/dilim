@@ -5,7 +5,7 @@
 #include "query.h"
 #include "usage.h"
 
-namespace atlas {
+namespace dilim {
 
 enum class Group : uint8_t { Temp, Cache, Downloads, Duplicates, Developer, Unused, Games, Bin, Count };
 enum class Risk : uint8_t { Safe, Low, Medium, High };
@@ -80,4 +80,4 @@ struct Plan {
 };
 Plan planItems(const Forest& forest, const std::vector<const Suggestion*>& chosen);
 
-}  // namespace atlas
+}  // namespace dilim

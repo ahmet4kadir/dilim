@@ -3,7 +3,7 @@
 #include "strings.h"
 #include "tree.h"
 
-namespace atlas {
+namespace dilim {
 
 enum class Confidence : uint8_t { Low, Medium, High };
 enum class Source : uint8_t { None, Steam, Program, Recent };
@@ -51,4 +51,4 @@ bool accessDatesLookAlive(const FileTree& tree, uint32_t now);
 // their creation time: a virus scan, backup or indexer, not a person.
 bool touchedInBulk(const FileTree& tree, NodeId file);
 
-}  // namespace atlas
+}  // namespace dilim

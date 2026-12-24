@@ -4,7 +4,7 @@
 
 #include "../core/text.h"
 
-namespace atlas {
+namespace dilim {
 
 void exposeCloudPlaceholders() {
     using Fn = char(NTAPI*)(char);
@@ -40,4 +40,4 @@ ScanResult scan(const std::wstring& root, const ScanOptions& options, ScanProgre
     return r;
 }
 
-}  // namespace atlas
+}  // namespace dilim

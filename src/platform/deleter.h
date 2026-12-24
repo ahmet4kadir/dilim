@@ -5,7 +5,7 @@
 
 #include "../core/protect.h"
 
-namespace atlas {
+namespace dilim {
 
 struct DeleteItem {
     std::wstring path;
@@ -36,4 +36,4 @@ std::vector<S> deleteItems(const std::vector<DeleteItem>& items, const Protectio
 
 bool emptyBin(const std::wstring& driveRoot, HWND owner);
 
-}  // namespace atlas
+}  // namespace dilim

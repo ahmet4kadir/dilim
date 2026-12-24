@@ -4,7 +4,7 @@
 
 #include "tree.h"
 
-namespace atlas {
+namespace dilim {
 
 struct Snapshot {
     std::wstring root;
@@ -35,4 +35,4 @@ struct Change {
 // listed children explain (almost) all of its change.
 std::vector<Change> compare(const Snapshot& before, const Snapshot& after, uint64_t minDelta = 1ull << 20);
 
-}  // namespace atlas
+}  // namespace dilim

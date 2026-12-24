@@ -5,7 +5,7 @@
 
 #include "gfx.h"
 
-namespace atlas {
+namespace dilim {
 
 using Id = uint32_t;
 constexpr Id idOf(std::string_view s, uint64_t n = 0) {
@@ -93,4 +93,4 @@ constexpr wchar_t Home = 0xE80F, Tree = 0xE8FD, Search = 0xE721, Pie = 0xEB05, B
                   Clock = 0xE823, Game = 0xE7FC, Code = 0xE943, Download = 0xE896, Stack = 0xE8C8, Large = 0xE7B8, Bin = 0xE74D, Open = 0xE8A7;
 }
 
-}  // namespace atlas
+}  // namespace dilim

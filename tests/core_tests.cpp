@@ -232,7 +232,7 @@ TEST_SUITE("history") {
         CHECK(back->folders[1].path == L"\x15F" L"ark\x131lar");
         CHECK(back->folders[1].bytes == 50ull << 20);
         CHECK(parseSnapshot(serialize(s), true)->folders.empty());
-        for (const char* bad : {"", "DiskAtlas 1\n", "DiskAtlas 1\nC:\\\n1 2 3\n", "DiskAtlas 2\nC:\\\n1 2 3 4 5 6 \n"}) CHECK_FALSE(parseSnapshot(bad));
+        for (const char* bad : {"", "Dilim 1\n", "Dilim 1\nC:\\\n1 2 3\n", "Dilim 2\nC:\\\n1 2 3 4 5 6 \n"}) CHECK_FALSE(parseSnapshot(bad));
     }
     TEST_CASE("growth is attributed to the folder that caused it") {
         constexpr uint64_t M = 1ull << 20;
