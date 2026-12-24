@@ -1,0 +1,111 @@
+// Developer tool: scans from the command line and prints measurements.
+// It only ever reads. Folder names are printed only with --top.
+#include <cstdio>
+#include <thread>
+
+#include <windows.h>
+#include <psapi.h>
+
+#include "../src/core/text.h"
+#include "../src/platform/scanner.h"
+
+using namespace atlas;
+
+static void printMemory(const char* when) {
+    PROCESS_MEMORY_COUNTERS_EX m{};
+    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m);
+    printf("%s: private %.1f MB, peak private %.1f MB, working set %.1f MB\n", when, m.PrivateUsage / 1048576.0,
+           m.PeakPagefileUsage / 1048576.0, m.WorkingSetSize / 1048576.0);
+}
+
+// Compares a random sample with what Windows reports file by file.
+static void verifySample(const FileTree& t, int wanted) {
+    uint32_t seed = 12345, checked = 0, sizeDiff = 0, allocDiff = 0, gone = 0;
+    uint64_t ours = 0, theirs = 0;
+    for (int tries = 0; tries < wanted * 20 && checked < uint32_t(wanted); ++tries) {
+        seed = seed * 1664525u + 1013904223u;
+        const NodeId id = NodeId((uint64_t(seed) * t.count()) >> 32);
+        const Node& n = t.node(id);
+        if (n.flags & (kDir | kLink | kHardLinkDup)) continue;
+        const std::wstring p = extendedPath(t.path(id));
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        DWORD hi = 0;
+        SetLastError(0);
+        const DWORD lo = GetCompressedFileSizeW(p.c_str(), &hi);
+        if ((lo == INVALID_FILE_SIZE && GetLastError()) || !GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) {
+            ++gone;
+            continue;
+        }
+        ++checked;
+        const uint64_t alloc = (uint64_t(hi) << 32) | lo, size = (uint64_t(a.nFileSizeHigh) << 32) | a.nFileSizeLow;
+        // GetCompressedFileSize reports the plain size of ordinary files, so
+        // round it up to clusters before comparing.
+        const uint64_t rounded = (alloc + 4095) / 4096 * 4096;
+        sizeDiff += size != n.size;
+        const bool ok = n.alloc == alloc || n.alloc == rounded || (n.alloc == 0 && size < 1024);
+        allocDiff += !ok;
+        if (!ok && allocDiff <= 5) printf("    differs: size %llu, windows %llu, ours %llu, flags %02x\n", size, alloc, uint64_t(n.alloc), n.flags);
+        ours += n.alloc;
+        theirs += rounded;
+    }
+    printf("  verified %u files: %u size and %u on-disk mismatches, %u unreadable; total ours %.3f GB, windows %.3f GB\n", checked, sizeDiff,
+           allocDiff, gone, ours / 1073741824.0, theirs / 1073741824.0);
+}
+
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::wstring> roots;
+    ScanOptions options;
+    int top = 0, verify = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::wstring_view a = argv[i];
+        if (a == L"--fast") options.gentle = false;
+        else if (a == L"--no-mft") options.allowMft = false;
+        else if (a == L"--verify" && i + 1 < argc) verify = _wtoi(argv[++i]);
+        else if (a == L"--top" && i + 1 < argc) top = _wtoi(argv[++i]);
+        else if (a.starts_with(L"--")) return printf("unknown option\n"), 2;
+        else roots.emplace_back(a);
+    }
+    if (roots.empty()) return printf("usage: atlas-cli [--fast] [--no-mft] [--top N] C:\\ [D:\\ ...]\n"), 2;
+    exposeCloudPlaceholders();
+    printMemory("start");
+
+    std::vector<ScanResult> results(roots.size());
+    std::vector<ScanProgress> progress(roots.size());
+    std::vector<std::thread> threads;
+    const ULONGLONG t0 = GetTickCount64();
+    for (size_t i = 0; i < roots.size(); ++i) threads.emplace_back([&, i] { results[i] = scan(roots[i], options, progress[i]); });
+    for (auto& t : threads) t.join();
+    const double wall = (GetTickCount64() - t0) / 1000.0;
+
+    FILETIME c, e, k, u;
+    GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+    const auto sec = [](FILETIME f) { return ((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 1e7; };
+    printf("all scans: %.1f s wall, %.1f s CPU (%.0f%% of one core)\n", wall, sec(k) + sec(u), (sec(k) + sec(u)) / wall * 100);
+    printMemory("after scan");
+    for (const auto& r : results) {
+        const auto& t = *r.tree;
+        const uint64_t alloc = t.node(0).alloc, logical = t.node(0).size;
+        uint64_t links = 0, cloud = 0, hard = 0, cloudBytes = 0, cloudAlloc = 0;
+        for (NodeId i = 1; i < t.count(); ++i) {
+            const Node& n = t.node(i);
+            links += (n.flags & kLink) != 0;
+            hard += (n.flags & kHardLinkDup) != 0;
+            if ((n.flags & kCloud) && !(n.flags & kDir)) ++cloud, cloudBytes += n.size, cloudAlloc += n.alloc;
+        }
+        printf("\n%ls  %s  %.1f s  entries %zu  files %u  denied %u\n", t.rootPath().c_str(), r.mode == ScanMode::Mft ? "MFT" : "folders",
+               r.seconds, t.count(), t.fileCount(0), t.deniedCount());
+        if (!r.fallbackReason.empty()) printf("  MFT not used: %ls\n", r.fallbackReason.c_str());
+        printf("  on disk %.2f GB, logical %.2f GB, volume used %.2f GB (%.1f%% explained)\n", alloc / 1073741824.0,
+               logical / 1073741824.0, r.volume.used() / 1073741824.0, r.volume.used() ? 100.0 * alloc / r.volume.used() : 0);
+        printf("  links not followed %llu, extra hard links %llu, cloud-only files %llu (%.2f GB logical, %.2f GB on disk)\n", links,
+               hard, cloud, cloudBytes / 1073741824.0, cloudAlloc / 1073741824.0);
+        printf("  tree memory %.1f MB = %.0f bytes per entry\n", t.memoryBytes() / 1048576.0, double(t.memoryBytes()) / t.count());
+        if (verify) verifySample(t, verify);
+        int shown = 0;
+        for (const NodeId id : t.childrenBySize(0)) {
+            if (shown++ >= top) break;
+            printf("  %10ls  %ls\n", formatSize(t.node(id).alloc).c_str(), t.name(id).c_str());
+        }
+    }
+    return 0;
+}
