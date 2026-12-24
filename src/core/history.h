@@ -31,8 +31,8 @@ struct Change {
     bool isNew;  // absent before, or below the recording limit
     int64_t delta() const { return static_cast<int64_t>(after) - static_cast<int64_t>(before); }
 };
-// Changed folders, biggest change first. A parent is left out when a single
-// child explains (almost) all of its change.
+// Changed folders, biggest change first. A parent is left out when its
+// listed children explain (almost) all of its change.
 std::vector<Change> compare(const Snapshot& before, const Snapshot& after, uint64_t minDelta = 1ull << 20);
 
 }  // namespace atlas

@@ -1,7 +1,9 @@
 #include "history.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <map>
 
 #include "text.h"
 
@@ -116,22 +118,21 @@ std::vector<Change> compare(const Snapshot& a, const Snapshot& b, uint64_t minDe
         }
     }
     const auto magnitude = [](const Change& c) { return static_cast<uint64_t>(c.delta() < 0 ? -c.delta() : c.delta()); };
-    // Largest same-direction change among the direct children of each folder.
-    std::vector<std::pair<std::wstring_view, uint64_t>> best;
+    // For each folder: how much of a change in either direction its listed
+    // direct children account for.
+    std::map<std::wstring_view, std::array<uint64_t, 2>> explained;
     for (const auto& c : all) {
-        if (c.path.empty()) continue;
+        if (c.path.empty() || magnitude(c) < minDelta) continue;
         const size_t cut = c.path.rfind(L'\\');
-        best.emplace_back(cut == std::wstring::npos ? std::wstring_view() : std::wstring_view(c.path).substr(0, cut),
-                          magnitude(c) * 2 + (c.delta() < 0));
+        const auto parent = cut == std::wstring::npos ? std::wstring_view() : std::wstring_view(c.path).substr(0, cut);
+        explained[parent][c.delta() < 0] += magnitude(c);
     }
-    std::sort(best.begin(), best.end(), [](const auto& x, const auto& y) { return x.first != y.first ? x.first < y.first : x.second > y.second; });
     std::vector<Change> out;
     for (const auto& c : all) {
         const uint64_t m = magnitude(c);
         if (m < minDelta || c.path.empty()) continue;
-        const auto it = std::lower_bound(best.begin(), best.end(), std::wstring_view(c.path), [](const auto& x, std::wstring_view k) { return x.first < k; });
-        if (it != best.end() && it->first == c.path && (it->second & 1) == uint64_t(c.delta() < 0) && double(it->second / 2) >= 0.9 * double(m))
-            continue;
+        const auto it = explained.find(c.path);
+        if (it != explained.end() && double(it->second[c.delta() < 0]) >= 0.9 * double(m)) continue;
         out.push_back(c);
     }
     std::sort(out.begin(), out.end(), [&](const Change& x, const Change& y) {

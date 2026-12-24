@@ -1,0 +1,74 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [release, debug]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "delims=" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath') do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cmake --preset ${{ matrix.config }} && cmake --build --preset ${{ matrix.config }}
+
+      # The runner is an administrator, so the MFT reader can be tested on a
+      # real NTFS volume here. The disk is a file and disappears with the job.
+      - name: Create a scratch NTFS volume
+        shell: pwsh
+        run: ./tools/make-test-volume.ps1 -Letter T
+
+      - name: Test
+        shell: pwsh
+        env:
+          ATLAS_TEST_VOLUME: 'T:\'
+        run: ctest --preset ${{ matrix.config }} --no-tests=error
+
+      - name: Compare both scan modes on the runner's own disk
+        if: matrix.config == 'release'
+        shell: pwsh
+        run: |
+          ./build/release/atlas-cli.exe C:\
+          ./build/release/atlas-cli.exe --no-mft --fast C:\
+
+      - name: Measure the program
+        if: matrix.config == 'release'
+        shell: pwsh
+        run: ./tools/measure.ps1 -Exe build/release/DiskAtlas.exe
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.config == 'release'
+        with:
+          name: DiskAtlas
+          path: build/release/DiskAtlas.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DiskAtlas
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} DiskAtlas.exe --repo ${{ github.repository }} --generate-notes

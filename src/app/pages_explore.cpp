@@ -1,0 +1,288 @@
+// Explore page: one tree for all disks next to a treemap of the same data.
+#include <algorithm>
+#include <cmath>
+
+#include "../core/text.h"
+#include "app.h"
+
+namespace atlas {
+
+void App::addRows(uint16_t tree, NodeId id, uint16_t depth) {
+    rows_.push_back({{tree, id}, depth});
+    const auto& t = *session.ready[tree]->tree;
+    if (!t.isDir(id) || !expanded_.contains(key({tree, id})) || depth > 400) return;
+    for (const NodeId c : t.childrenBySize(id)) addRows(tree, c, uint16_t(depth + 1));
+}
+void App::updateRows() {
+    if (!rowsDirty_ && rowsGeneration_ == session.generation) return;
+    rows_.clear();
+    for (uint16_t i = 0; i < session.ready.size(); ++i) addRows(i, 0, 0);
+    rowsGeneration_ = session.generation;
+    rowsDirty_ = false;
+}
+
+void App::zoomTo(NodeRef r) {
+    zoom_ = r.node == 0 && session.ready.size() == 1 ? NodeRef{} : r;
+    if (r.node != kNoNode) selectInTree(r);
+}
+void App::selectInTree(NodeRef r) {
+    selected_ = r;
+    const auto& t = session.tree(r);
+    for (NodeId p = t.node(r.node).parent; p != kNoNode; p = t.node(p).parent) expanded_.insert(key({r.tree, p}));
+    rowsDirty_ = revealSelected_ = true;
+}
+
+void App::explore(RectF r) {
+    float y = pageTitle(r, S::NavExplore);
+    if (session.ready.empty()) return empty(r, tr(session.scanning() ? S::Finishing : S::ScanFirst));
+
+    // Breadcrumb of the treemap.
+    float x = r.x;
+    const auto crumb = [&](std::wstring_view label, NodeRef target, bool last, int i) {
+        const float w = g.measure(label, last ? Font::Strong : Font::Body) + 14;
+        const RectF b{x, y - 8, w, 26};
+        if (!last && ui.hover(b)) g.fill(b, ui.theme->hover, 5);
+        g.text(label, b, last ? Font::Strong : Font::Body, last ? ui.theme->text : ui.theme->accent, Align::Center);
+        if (!last && ui.clickable(idOf("crumb", i), b)) zoom_ = target;
+        x += w;
+        if (!last) g.icon(icon::Right, {x, y - 8, 14, 26}, ui.theme->dim, true), x += 14;
+    };
+    std::vector<NodeRef> chain;
+    if (zoom_.node != kNoNode)
+        for (NodeId id = zoom_.node; id != kNoNode; id = session.tree(zoom_).node(id).parent) chain.push_back({zoom_.tree, id});
+    std::reverse(chain.begin(), chain.end());
+    crumb(tr(S::AllDisks), {}, chain.empty(), 0);
+    const size_t skip = chain.size() > 6 ? chain.size() - 5 : 0;
+    for (size_t i = 0; i < chain.size(); ++i) {
+        if (i > 0 && i < skip) continue;
+        crumb(session.tree(chain[i]).name(chain[i].node), chain[i], i + 1 == chain.size(), int(i) + 1);
+    }
+    y += 26;
+
+    const RectF body{r.x, y, r.w, r.h - y - 40};
+    const float left = std::round(body.w * split_);
+    const RectF grip{body.x + left, body.y, 12, body.h};
+    const Id gripId = idOf("split");
+    if (ui.hover(grip)) {
+        ui.wantsResize = true;
+        if (ui.in.pressed) ui.capture(gripId);
+    }
+    if (ui.dragging(gripId)) {
+        split_ = std::clamp((ui.in.x - 6 - body.x) / body.w, 0.25f, 0.75f);
+        ui.wantsResize = true;
+    }
+    treePane({body.x, body.y, left, body.h});
+    treemapPane({body.x + left + 12, body.y, body.w - left - 12, body.h});
+    legend({body.x, body.y + body.h + 10, body.w, 20});
+}
+
+void App::treePane(RectF r) {
+    ui.card(r);
+    updateRows();
+    int selected = -1;
+    if (selected_.node != kNoNode)
+        for (size_t i = 0; i < rows_.size(); ++i)
+            if (rows_[i].ref == selected_) selected = int(i);
+
+    const auto toggle = [&](NodeRef ref) {
+        if (!expanded_.erase(key(ref))) expanded_.insert(key(ref));
+        rowsDirty_ = true;
+    };
+    if (ui.enabled && !rows_.empty() && ui.in.key) {
+        const int last = int(rows_.size()) - 1;
+        int next = selected;
+        const bool open = selected >= 0 && expanded_.contains(key(rows_[size_t(selected)].ref));
+        switch (ui.in.key) {
+        case VK_DOWN: next = std::min(last, selected + 1); break;
+        case VK_UP: next = std::max(0, selected - 1); break;
+        case VK_HOME: next = 0; break;
+        case VK_END: next = last; break;
+        case VK_NEXT: next = std::min(last, selected + 15); break;
+        case VK_PRIOR: next = std::max(0, selected - 15); break;
+        case VK_RIGHT:
+            if (selected >= 0 && !open) toggle(rows_[size_t(selected)].ref);
+            else next = std::min(last, selected + 1);
+            break;
+        case VK_LEFT:
+            if (selected >= 0 && open) toggle(rows_[size_t(selected)].ref);
+            else if (selected >= 0 && rows_[size_t(selected)].depth > 0)
+                for (next = selected; next > 0 && rows_[size_t(next)].depth >= rows_[size_t(selected)].depth;) --next;
+            break;
+        }
+        if (next != selected && next >= 0) {
+            selected = next;
+            selected_ = rows_[size_t(next)].ref;
+            revealSelected_ = true;
+        }
+    }
+    const float visible = r.h - 40;
+    if (revealSelected_ && selected >= 0) {
+        const float top = float(selected) * 30;
+        if (top < treeScroll_.y) treeScroll_.y = top - 60;
+        if (top + 30 > treeScroll_.y + visible) treeScroll_.y = top - visible / 2;
+        revealSelected_ = false;
+    }
+
+    const bool wide = r.w > 520;
+    std::vector<Column> columns{{S::ColName, 1}, {S::ColShare, 78}, {S::ColSize, 84, Align::Right}};
+    if (wide) columns.push_back({S::ColFiles, 76, Align::Right}), columns.push_back({S::ColModified, 94, Align::Right});
+    const int clicked = table(
+        idOf("tree"), inset(r, 2, 2), columns, rows_.size(), treeScroll_,
+        [&](size_t i, int column, RectF c) {
+            const Row& row = rows_[i];
+            const auto& t = session.tree(row.ref);
+            const Node& n = t.node(row.ref.node);
+            const bool dir = n.flags & kDir;
+            switch (column) {
+            case 0: {
+                float x = c.x + std::min(float(row.depth) * 16, c.w * 0.6f);
+                const RectF arrow{x - 6, c.y, 20, c.h};
+                if (dir && t.dir(row.ref.node).childCount) {
+                    g.icon(expanded_.contains(key(row.ref)) ? icon::Down : icon::Right, arrow, ui.theme->dim, true);
+                    if (ui.hover(arrow) && ui.in.pressed) toggle(row.ref);
+                }
+                x += 18;
+                const wchar_t glyph = row.ref.node == 0 ? icon::Drive : (n.flags & kLink) ? icon::Link : (n.flags & kDenied) ? icon::Lock : (n.flags & kCloud) ? icon::Cloud : dir ? icon::Folder : icon::File;
+                g.icon(glyph, {x, c.y, 18, c.h}, dir ? ui.theme->dim : categoryColor(n.category));
+                std::wstring label = t.name(row.ref.node);
+                if (const auto& v = session.ready[row.ref.tree]->volume; row.ref.node == 0 && !v.label.empty()) label += L"  " + v.label;
+                S flag = S::Count;
+                if (n.flags & kLink) flag = S::FlagLink;
+                else if (n.flags & kHardLinkDup) flag = S::FlagHardLink;
+                else if (n.flags & kDenied) flag = S::FlagDenied;
+                else if ((n.flags & kCloud) && !dir) flag = S::FlagCloud;
+                const float w = c.x + c.w - x - 24;
+                g.text(label, {x + 24, c.y, w, c.h}, row.ref.node == 0 ? Font::Strong : Font::Body, ui.theme->text);
+                if (flag != S::Count) {
+                    const float used = g.measure(label, Font::Body) + 10;
+                    if (used < w) g.text(tr(flag), {x + 24 + used, c.y, w - used, c.h}, Font::Small, ui.theme->dim);
+                }
+                break;
+            }
+            case 1: {
+                const uint64_t whole = row.ref.node == 0 ? uint64_t(n.alloc) : uint64_t(t.node(n.parent).alloc);
+                const double f = whole ? double(uint64_t(n.alloc)) / double(whole) : 0;
+                ui.bar({c.x - 4, c.y + 12, c.w + 8, 6}, f, dir ? ui.theme->accent : categoryColor(n.category));
+                break;
+            }
+            case 2: g.text(formatSize(n.alloc), c, Font::Body, ui.theme->text, Align::Right); break;
+            case 3: g.text(dir ? formatCount(t.fileCount(row.ref.node)) : L"", c, Font::Small, ui.theme->dim, Align::Right); break;
+            case 4: g.text(formatDate(t.newest(row.ref.node)), c, Font::Small, ui.theme->dim, Align::Right); break;
+            }
+        },
+        [&](size_t i) {
+            selected_ = rows_[i].ref;
+            nodeMenu(selected_);
+        },
+        selected);
+    if (clicked >= 0 && size_t(clicked) < rows_.size()) {
+        const NodeRef ref = rows_[size_t(clicked)].ref;
+        const float arrow = r.x + 12 + std::min(float(rows_[size_t(clicked)].depth) * 16, 1000.f);
+        const bool onArrow = ui.in.x >= arrow - 6 && ui.in.x < arrow + 14;
+        if (selected_ == ref && !onArrow && session.tree(ref).isDir(ref.node)) zoomTo(ref);
+        selected_ = ref;
+    }
+}
+
+void App::drawTreemap(RectF r) {
+    const Theme& th = *ui.theme;
+    g.fill(r, th.page);
+    cells_.clear();
+    struct Part {
+        NodeRef ref;
+        RectF rect;
+    };
+    std::vector<Part> parts;
+    if (zoom_.node != kNoNode) {
+        parts.push_back({zoom_, r});
+    } else {
+        // Disks side by side at one common scale: equal areas are equal sizes.
+        double total = 0;
+        for (const auto* d : session.ready) total += double(uint64_t(d->tree->node(0).alloc));
+        const float gap = 8, usable = r.w - gap * float(session.ready.size() - 1);
+        float x = r.x;
+        for (uint16_t i = 0; i < session.ready.size(); ++i) {
+            const float w = total > 0 ? float(usable * double(uint64_t(session.ready[i]->tree->node(0).alloc)) / total) : usable;
+            parts.push_back({{i, 0}, {x, r.y, w, r.h}});
+            x += w + gap;
+        }
+    }
+    for (const auto& p : parts) {
+        const auto& t = session.tree(p.ref);
+        RectF body = p.rect;
+        if (zoom_.node == kNoNode && body.w > 40) {
+            g.text(t.name(p.ref.node) + L"  " + formatSize(t.node(p.ref.node).alloc), {body.x + 2, body.y, body.w - 4, 24}, Font::Strong, th.text);
+            body.y += 26;
+            body.h -= 26;
+        }
+        TreemapOptions o;
+        o.maxCells = 5000 / parts.size();
+        layoutTreemap(t, p.ref.tree, p.ref.node, body, o, cells_);
+    }
+    for (const auto& c : cells_) {
+        const RectF b{c.rect.x, c.rect.y, std::max(0.5f, c.rect.w - 1), std::max(0.5f, c.rect.h - 1)};
+        const auto& t = session.tree(c.ref);
+        const Node& n = t.node(c.ref.node);
+        if (c.folder) {
+            g.fill(b, th.dark ? Color{0xFFFFFF, 0.055f} : Color{0x101018, 0.06f}, 3);
+            if (b.w > 46 && b.h > 32) g.text(t.name(c.ref.node), {b.x + 5, b.y, b.w - 8, 18}, Font::Small, th.text);
+            continue;
+        }
+        const Color base = c.rest || (n.flags & kDir) ? th.track : categoryColor(n.category);
+        g.fill(b, base, b.w > 8 && b.h > 8 ? 2.f : 0.f);
+        if (!c.rest && b.w > 54 && b.h > 20) {
+            const bool darkInk = n.category == Category::Archives || (n.flags & kDir);
+            const Color ink = (n.flags & kDir) ? th.text : darkInk ? Color{0x0B0B0B} : Color{0xFFFFFF};
+            g.text(t.name(c.ref.node), {b.x + 5, b.y + 1, b.w - 8, 18}, Font::Small, ink);
+            if (b.h > 38) g.text(formatSize(n.alloc), {b.x + 5, b.y + 17, b.w - 8, 16}, Font::Small, ink.with(0.85f));
+        }
+    }
+}
+
+void App::treemapPane(RectF r) {
+    const MapKey wanted{std::round(r.w), std::round(r.h), session.generation, zoom_, ui.theme, language()};
+    if (!(wanted == mapKey_) || !mapBitmap_) {
+        // The map is drawn once into a bitmap; moving the mouse over it only
+        // redraws the highlight.
+        mapBitmap_.Reset();
+        ID2D1RenderTarget* window = g.target();
+        if (SUCCEEDED(window->CreateCompatibleRenderTarget({wanted.w, wanted.h}, &mapBitmap_))) {
+            g.setTarget(mapBitmap_.Get());
+            mapBitmap_->BeginDraw();
+            drawTreemap({0, 0, wanted.w, wanted.h});
+            if (FAILED(mapBitmap_->EndDraw())) mapBitmap_.Reset();
+            g.setTarget(window);
+        }
+        mapKey_ = wanted;
+    }
+    if (!mapBitmap_) return;
+    ComPtr<ID2D1Bitmap> image;
+    if (SUCCEEDED(mapBitmap_->GetBitmap(&image)))
+        g.target()->DrawBitmap(image.Get(), D2D1_RECT_F{r.x, r.y, r.x + wanted.w, r.y + wanted.h}, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+
+    if (selected_.node != kNoNode)
+        for (const auto& c : cells_)
+            if (c.ref == selected_ && !c.rest) g.stroke({r.x + c.rect.x, r.y + c.rect.y, c.rect.w - 1, c.rect.h - 1}, ui.theme->text, 3, 2);
+    if (!ui.hover(r)) return;
+    const auto* hit = hitTest(cells_, ui.in.x - r.x, ui.in.y - r.y);
+    if (!hit) return;
+    g.stroke({r.x + hit->rect.x, r.y + hit->rect.y, hit->rect.w - 1, hit->rect.h - 1}, ui.theme->dark ? Color{0xFFFFFF, 0.9f} : Color{0x000000, 0.8f}, 2, 1.5f);
+    const auto& t = session.tree(hit->ref);
+    const Node& n = t.node(hit->ref.node);
+    if (hit->rest) {
+        ui.tooltip(trf(S::RestItems, {t.name(hit->ref.node)}));
+    } else {
+        std::wstring tip = t.path(hit->ref.node) + L"\n" + formatSize(n.alloc) + L"  \x00B7  " + formatDate(t.newest(hit->ref.node));
+        if (!(n.flags & kDir)) tip += std::wstring(L"  \x00B7  ") + tr(categoryName(n.category));
+        ui.tooltip(tip);
+    }
+    if (ui.in.rightClick && !hit->rest) {
+        selectInTree(hit->ref);
+        nodeMenu(hit->ref);
+    }
+    const NodeRef ref = hit->ref;
+    if (ui.in.doubleClick) zoomTo(t.isDir(ref.node) ? ref : NodeRef{ref.tree, n.parent});
+    else if (ui.clickable(idOf("map"), r, false)) selectInTree(ref);
+}
+
+}  // namespace atlas
