@@ -56,8 +56,9 @@ Being small was a requirement. Measured on a Windows 11 desktop with a 1 TB syst
 | Both disks scanned and analysed | 192 MB private memory (peak 208 MB), 0 % CPU when idle |
 | Scanning both disks, default gentle mode | 44 to 76 s in two runs, about 80 s of CPU time, lowest priority on three threads |
 | Same scan with a cold file cache | about 96 s |
+| Reading the NTFS file table as administrator | 1.84 million entries in 15 s with 1.6 s of CPU time, on a GitHub Actions machine |
 
-The two runs were measured with a warm file cache. All rows use the normal folder scan without administrator rights.
+The two runs were measured with a warm file cache. Except for the last row, everything is the normal folder scan without administrator rights.
 
 ### Why C++ and Direct2D
 
