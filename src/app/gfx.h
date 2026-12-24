@@ -3,6 +3,8 @@
 #include "../core/common.h"
 #include "../core/treemap.h"
 
+#include <algorithm>
+
 #include <d2d1.h>
 #include <d2d1helper.h>
 #include <dwrite.h>
@@ -57,7 +59,16 @@ public:
     void pushClip(RectF r);
     void popClip();
 
+    // While set, every drawn text is also noted here, for screen readers.
+    struct Note {
+        std::wstring text;
+        RectF rect;  // the visible part
+    };
+    std::vector<Note>* notes = nullptr;
+
 private:
+    void note(std::wstring_view s, RectF r);
+    std::vector<RectF> clips_;
     ID2D1SolidColorBrush* brush(Color c);
     ComPtr<ID2D1Factory> factory_;
     ComPtr<IDWriteFactory> dwrite_;
@@ -67,6 +78,10 @@ private:
 };
 
 inline RectF inset(RectF r, float x, float y) { return {r.x + x, r.y + y, r.w - 2 * x, r.h - 2 * y}; }
+inline RectF intersect(RectF a, RectF b) {
+    const float x = std::max(a.x, b.x), y = std::max(a.y, b.y);
+    return {x, y, std::min(a.x + a.w, b.x + b.w) - x, std::min(a.y + a.h, b.y + b.h) - y};
+}
 inline D2D1_RECT_F toD2D(RectF r) { return {r.x, r.y, r.x + r.w, r.y + r.h}; }
 
 }  // namespace dilim

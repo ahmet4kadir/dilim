@@ -24,14 +24,16 @@ std::wstring dataFolder() {
     CoTaskMemFree(p);
     return r;
 }
-std::shared_ptr<const Environment> loadEnvironment(const Forest& forest) {
+std::shared_ptr<const Environment> loadEnvironment(const Forest& forest, std::vector<std::wstring> excluded) {
     struct Com {
         HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         ~Com() {
             if (SUCCEEDED(hr)) CoUninitialize();
         }
     } com;
-    return std::make_shared<const Environment>(Environment{Protection(loadKnownPaths()), loadUsageIndex(), loadInstalledApps(), loadBins(forest), unixNow()});
+    KnownPaths known = loadKnownPaths();
+    known.excluded = std::move(excluded);
+    return std::make_shared<const Environment>(Environment{Protection(std::move(known)), loadUsageIndex(), loadInstalledApps(), loadBins(forest), unixNow()});
 }
 
 }  // namespace
@@ -50,6 +52,7 @@ Session::~Session() {
     cancelScans();
     cancelDuplicates();
     if (updateSearch) updateSearch->cancel = true;
+    if (moving) moving->cancel = true;
     if (stopAnalysis_) *stopAnalysis_ = true;
     if (stopQuery_) *stopQuery_ = true;
     for (auto& j : jobs_) j.thread.join();  // a running deletion finishes its item list
@@ -86,7 +89,7 @@ void Session::start(std::function<void()> work) {
                                  analyzing = querying = false;
                                  duplicateSearch.reset();
                                  updateSearch.reset();
-                                 sampling_ = freeing = driversLoading = false;
+                                 sampling_ = freeing = driversLoading = healthLoading = startupLoading = false;
                              });
                          }
                          *finished = true;
@@ -209,14 +212,23 @@ void Session::analyze() {
     analyzing = !ready.empty();
     if (!analyzing) return;
     stopAnalysis_ = std::make_shared<std::atomic<bool>>(false);
-    start([this, trees = trees(), stop = stopAnalysis_, days = settings.unusedDays, gen = generation, isDemo = demo] {
+    start([this, trees = trees(), stop = stopAnalysis_, days = settings.unusedDays, excluded = settings.excluded, gen = generation, isDemo = demo] {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         const Forest forest = raw(trees);
         auto summary = std::make_shared<TypeSummary>(summarizeTypes(forest));
         post([this, summary, gen] {
             if (gen == generation) types = std::move(*summary);
         });
-        const auto env = isDemo ? std::make_shared<const Environment>(demo::environment(unixNow())) : loadEnvironment(forest);
+        std::shared_ptr<const Environment> env;
+        if (isDemo) {
+            Environment e = demo::environment(unixNow());
+            KnownPaths known = e.protection.paths();
+            known.excluded = excluded;
+            e.protection = Protection(std::move(known));
+            env = std::make_shared<const Environment>(std::move(e));
+        } else {
+            env = loadEnvironment(forest, excluded);
+        }
         if (*stop) return;
         const RuleInput in{forest, &env->protection, &env->usage, env->apps, env->bins, env->now, days, stop.get()};
         auto found = std::make_shared<std::vector<Suggestion>>(findSuggestions(in));
@@ -374,6 +386,132 @@ void Session::confirmDelete(HWND owner) {
     });
 }
 
+S Session::whyNotMovable(const NodeRef& r) const {
+    if (const S why = whyProtected(r); why != S::Count) return why;
+    const std::wstring p = path(r);
+    if (environment_->protection.inOneDrive(p)) return S::WhyOneDrive;
+    for (const auto& a : environment_->apps)
+        if (!a.steamId.empty() && !a.path.empty() && (isSameOrUnder(p, a.path) || isSameOrUnder(a.path, p))) return S::WhySteam;
+    return S::Count;
+}
+std::vector<const Volume*> Session::moveTargets(const std::vector<NodeRef>& refs) const {
+    std::vector<const Volume*> out;
+    for (const auto& v : volumes) {
+        const bool source = std::any_of(refs.begin(), refs.end(), [&](const auto& r) { return foldChar(tree(r).rootPath()[0]) == foldChar(v.root[0]); });
+        if (!source && (v.fileSystem == L"NTFS" || v.fileSystem == L"ReFS")) out.push_back(&v);
+    }
+    return out;
+}
+void Session::askMove(std::vector<NodeRef> refs) {
+    if (!canDelete() || !environment_) return;
+    std::erase_if(refs, [&](const auto& r) { return whyNotMovable(r) != S::Count; });
+    if (refs.empty()) return;
+    PendingMove m;
+    std::map<std::wstring, uint64_t> perDrive;
+    for (const auto& r : refs) {
+        const auto& t = tree(r);
+        const Node& n = t.node(r.node);
+        m.items.push_back({t.path(r.node), L"", t.isDir(r.node), n.size, n.mtime});
+        m.bytes += n.alloc;
+        m.folders |= t.isDir(r.node);
+        perDrive[t.rootPath().substr(0, 3)] += n.alloc;
+    }
+    if (!demo)
+        for (const auto& [drive, bytes] : perDrive)
+            if (const auto room = binCapacity(drive); room && bytes > *room) m.binTooSmall = true;
+    m.refs = std::move(refs);
+    pendingMove = std::move(m);
+    refreshVolumes();
+    const auto targets = moveTargets(pendingMove->refs);
+    const auto roomiest = std::max_element(targets.begin(), targets.end(), [](const auto* a, const auto* b) { return a->free < b->free; });
+    if (roomiest != targets.end()) setMoveTarget((*roomiest)->root);
+}
+void Session::setMoveTarget(const std::wstring& folder) {
+    if (!pendingMove || !environment_) return;
+    const auto targets = moveTargets(pendingMove->refs);
+    const auto v = std::find_if(targets.begin(), targets.end(), [&](const auto* t) { return isSameOrUnder(folder, t->root); });
+    if (v == targets.end()) return void(notice = Text{S::MoveNoTarget, {}});
+    pendingMove->target = folder;
+    pendingMove->free = (*v)->free;
+    for (auto& i : pendingMove->items) i.to = moveTarget(i.from, environment_->protection.paths(), folder);
+}
+void Session::confirmMove(HWND owner) {
+    if (!pendingMove || !pendingMove->ready() || !canDelete()) return;
+    auto job = std::make_shared<PendingMove>(std::move(*pendingMove));
+    pendingMove.reset();
+    deleting = true;
+    deleteDone = 0;
+    deleteTotal = job->items.size();
+    moving = std::make_shared<MoveProgress>();
+    start([this, job, owner, progress = moving, env = environment_, isDemo = demo, sandbox = sandbox_] {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // do not fall asleep half-way
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        std::vector<MoveResult> results;
+        for (const auto& i : job->items) {
+            results.push_back(isDemo ? MoveResult{} : progress->cancel ? MoveResult{S::WhyCancelled, false, {}} : moveItem(i, env->protection, {job->permanent, job->leaveLink, sandbox, owner}, *progress));
+            post([this, n = results.size()] { deleteDone = n; });
+        }
+        if (SUCCEEDED(com)) CoUninitialize();
+        SetThreadExecutionState(ES_CONTINUOUS);
+        post([this, job, results] {
+            DeleteReport r;
+            r.moved = true;
+            for (size_t i = 0; i < results.size(); ++i) {
+                const NodeRef& ref = job->refs[i];
+                if (results[i].why != S::Count) {
+                    r.skipped.emplace_back(job->items[i].from, results[i].why);
+                    continue;
+                }
+                ++r.removed;
+                r.bytes += tree(ref).node(ref.node).alloc;
+                ready[ref.tree]->tree->remove(ref.node);
+                if (!results[i].leftover.empty()) r.skipped.emplace_back(results[i].leftover, S::ResultLeftover);
+            }
+            report = std::move(r);
+            moving.reset();
+            deleting = false;
+            refreshVolumes();
+            rebuild();
+        });
+    });
+}
+
+void Session::exclude(const std::wstring& path) {
+    auto& list = settings.excluded;
+    if (path.size() < 3 || std::any_of(list.begin(), list.end(), [&](const auto& e) { return isSameOrUnder(path, e); })) return;
+    std::erase_if(list, [&](const auto& e) { return isSameOrUnder(e, path); });
+    list.push_back(path);
+    std::sort(list.begin(), list.end());
+    if (!demo) store.saveSettings(settings);
+    duplicatesDone = false;
+    if (duplicateSearch) cancelDuplicates();
+    analyze();
+}
+void Session::include(size_t index) {
+    if (index >= settings.excluded.size()) return;
+    settings.excluded.erase(settings.excluded.begin() + ptrdiff_t(index));
+    if (!demo) store.saveSettings(settings);
+    duplicatesDone = false;
+    if (duplicateSearch) cancelDuplicates();
+    analyze();
+}
+
+void Session::saveCsv(std::function<std::vector<NodeRef>(const Forest&)> pick, const std::wstring& file) {
+    if (file.empty()) return;
+    start([this, trees = trees(), pick = std::move(pick), file] {
+        const Forest f = raw(trees);
+        const auto items = pick(f);
+        const bool ok = exportCsv(f, items, file);
+        post([this, ok, file, n = items.size()] { notice = ok ? Text{S::ExportDone, {formatCount(n), file}} : Text{S::ExportFailed, {file}}; });
+    });
+}
+void Session::exportFiles(const std::wstring& file) {
+    saveCsv([f = filter, n = size_t(files.count)](const Forest& forest) { return query(forest, f, n).top; }, file);
+}
+void Session::exportFolders(const NodeRef& top, const std::wstring& file) {
+    saveCsv([top](const Forest& forest) { return foldersBelow(*forest[top.tree], top); }, file);
+}
+
 void Session::confirmBin(HWND owner) {
     if (!pendingBin || deleting) return;
     const std::wstring root = pendingBin->argument;
@@ -439,6 +577,57 @@ void Session::confirmClose() {
     }
     const bool sent = sandbox_.empty() && askToClose(a.pids);
     closeNote = {sent ? S::CloseAsked : S::CloseFailed, {a.name}};
+}
+
+void Session::loadHealth() {
+    if (healthLoading) return;
+    if (demo) {
+        health = demo::health();
+        healthLoaded = true;
+        return;
+    }
+    healthLoading = true;
+    start([this] {
+        auto list = std::make_shared<std::vector<DiskHealth>>(readDisks());
+        post([this, list] {
+            health = std::move(*list);
+            healthLoaded = true;
+            healthLoading = false;
+        });
+    });
+}
+
+void Session::loadStartup() {
+    if (startupLoading) return;
+    if (demo) {
+        if (!startupLoaded) startup = demo::startup();
+        startupLoaded = true;
+        return;
+    }
+    startupLoading = true;
+    start([this] {
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        auto list = std::make_shared<std::vector<StartupEntry>>(listStartup(startupPlaces()));
+        if (SUCCEEDED(com)) CoUninitialize();
+        post([this, list] {
+            startup = std::move(*list);
+            startupLoaded = true;
+            startupLoading = false;
+        });
+    });
+}
+void Session::toggleStartup(size_t i) {
+    if (i >= startup.size()) return;
+    StartupEntry& e = startup[i];
+    // The row stays where it is; sorting it away under the mouse would confuse.
+    if (demo || (sandbox_.empty() && setStartup(startupPlaces(), e, !e.enabled))) e.enabled = !e.enabled;
+    else notice = Text{S::StartupFailed, {e.name}};
+}
+uint64_t Session::memoryOf(const StartupEntry& e) const {
+    if (e.path.empty()) return 0;
+    for (const auto& a : apps)
+        if (equalsIgnoreCase(a.path, e.path)) return a.bytes;
+    return 0;
 }
 
 void Session::loadDrivers() {

@@ -10,6 +10,8 @@
 #include "../src/platform/deleter.h"
 #include "../src/platform/duplicates.h"
 #include "../src/platform/environment.h"
+#include "../src/platform/export.h"
+#include "../src/platform/mover.h"
 #include "../src/platform/scanner.h"
 #include "../src/platform/store.h"
 #include "support.h"
@@ -199,9 +201,11 @@ TEST_SUITE("platform") {
         CHECK(x.unusedDays == 180);
         x.theme = 2;
         x.unusedDays = 365;
+        x.excluded = {L"D:\\Aile = \x015Fema", L"C:\\x"};
         store.saveSettings(x);
         CHECK(store.loadSettings().theme == 2);
         CHECK(store.loadSettings().unusedDays == 365);
+        CHECK(store.loadSettings().excluded == x.excluded);
         for (uint32_t i = 0; i < 45; ++i) {
             Snapshot n;
             n.root = L"D:\\";
@@ -340,5 +344,180 @@ TEST_SUITE("delete") {
         REQUIRE(lock);
         CHECK(deleteItems({item}, protection, {.onlyUnder = s.root})[0] == S::WhyInUse);
         CHECK(exists(file));
+    }
+}
+
+namespace {
+MoveItem moveOf(const std::wstring& from, const std::wstring& to) {
+    const auto i = itemFor(from);
+    return {from, to, i.folder, i.size, i.mtime};
+}
+// Every name and byte below a folder, to compare before and after.
+std::map<std::wstring, std::string> contents(const std::wstring& root) {
+    std::map<std::wstring, std::string> m;
+    for (const auto& e : fs::recursive_directory_iterator(L"\\\\?\\" + root)) {
+        const std::wstring p = e.path();
+        m[p.substr(root.size() + 4)] = e.is_directory() ? "<folder>" : readFile(p.substr(4)) + std::to_string(e.last_write_time().time_since_epoch().count());
+    }
+    return m;
+}
+void fill(const Sandbox& s) {
+    s.write(L"game\\game.exe", std::string(3'000'001, 'g'));
+    s.write(L"game\\empty.txt", "");
+    s.write(L"game\\data\\level 1\\map.bin", std::string(1u << 20, 'm'));
+    s.write(L"game\\data\\" + std::wstring(200, L'n') + L"\\" + std::wstring(100, L'x') + L".txt", "long path");
+    fs::create_directories(s.root + L"\\game\\empty folder");
+}
+}  // namespace
+
+TEST_SUITE("move") {
+    TEST_CASE("a folder arrives complete and leaves a link") {
+        for (const bool permanent : {false, true}) {
+            const Sandbox s;
+            const Protection protection(loadKnownPaths());
+            fill(s);
+            const std::wstring from = s.root + L"\\game", to = s.root + L"\\other disk\\Games\\game";
+            const auto before = contents(from);
+            MoveProgress p;
+            const auto r = moveItem(moveOf(from, to), protection, {.permanent = permanent, .onlyUnder = s.root}, p);
+            CHECK(r.why == S::Count);
+            CHECK(r.linked);
+            CHECK(r.leftover.empty());
+            CHECK(contents(to) == before);
+            CHECK(p.done == p.total);
+            CHECK((GetFileAttributesW(from.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT));
+            CHECK(readFile(from + L"\\data\\level 1\\map.bin").size() == 1u << 20);  // still found at the old place
+            CHECK(s.binned().size() == (permanent ? 0u : 1u));
+            CHECK_FALSE(exists(from + L".dilim-old"));
+            CHECK_FALSE(exists(to + L".dilim-moving"));
+        }
+    }
+    TEST_CASE("a single file, without a link") {
+        const Sandbox s;
+        const Protection protection(loadKnownPaths());
+        const auto from = s.write(L"film.mkv", std::string(5'000'000, 'f'));
+        MoveProgress p;
+        const auto r = moveItem(moveOf(from, s.root + L"\\to\\film.mkv"), protection, {.permanent = true, .onlyUnder = s.root}, p);
+        CHECK(r.why == S::Count);
+        CHECK_FALSE(r.linked);
+        CHECK_FALSE(exists(from));
+        CHECK(readFile(s.root + L"\\to\\film.mkv").size() == 5'000'000);
+    }
+    TEST_CASE("when it does not work out, nothing has changed") {
+        const Sandbox s;
+        const Sandbox outside;
+        const Protection protection(loadKnownPaths());
+        fill(s);
+        const std::wstring from = s.root + L"\\game", to = s.root + L"\\target\\game";
+        const auto before = contents(from);
+        const auto attempt = [&](const std::wstring& target, bool permanent = true, bool cancel = false) {
+            MoveProgress p;
+            p.cancel = cancel;
+            const auto r = moveItem(moveOf(from, target), protection, {.permanent = permanent, .onlyUnder = s.root}, p);
+            CHECK(r.why != S::Count);
+            CHECK(contents(from) == before);
+            CHECK_FALSE(exists(s.root + L"\\target"));  // no copy and no empty folders left behind
+            CHECK(s.binned().empty());
+            return r.why;
+        };
+        CHECK(attempt(to, true, true) == S::WhyCancelled);
+        CHECK(attempt(outside.root + L"\\game") == S::WhyProtected);
+        CHECK(attempt(from + L"\\inside") == S::WhyExists);
+        CHECK(attempt(L"C:\\Windows\\game") == S::WhyProtected);
+        {
+            const auto taken = s.write(L"taken\\game", "already here");
+            CHECK(attempt(taken) == S::WhyExists);
+            CHECK(readFile(taken) == "already here");
+        }
+        {   // open for writing: could change while it is copied
+            Handle lock(CreateFileW((from + L"\\game.exe").c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+            REQUIRE(lock);
+            CHECK(attempt(to) == S::WhyInUse);
+        }
+        for (const bool permanent : {false, true}) {  // open for reading: it can be copied, but not replaced
+            Handle lock(CreateFileW((from + L"\\game.exe").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
+            REQUIRE(lock);
+            CHECK(attempt(to, permanent) == S::WhyInUse);
+        }
+    }
+    TEST_CASE("links inside or on the way are refused") {
+        const Sandbox s;
+        const Sandbox outside;
+        const auto precious = outside.write(L"precious.txt", "do not touch");
+        const Protection protection(loadKnownPaths());
+        s.write(L"game\\a.txt", "a");
+        REQUIRE(makeJunction(s.root + L"\\game\\link", outside.root));
+        REQUIRE(makeJunction(s.root + L"\\door", outside.root));
+        const auto plain = s.write(L"b.txt", "b");
+        MoveProgress p;
+        const MoveOptions o{.permanent = true, .onlyUnder = s.root};
+        CHECK(moveItem(moveOf(s.root + L"\\game", s.root + L"\\t\\game"), protection, o, p).why == S::WhyHasLinks);
+        CHECK(moveItem(moveOf(plain, s.root + L"\\door\\b.txt"), protection, o, p).why == S::WhyLink);
+        CHECK(exists(plain));
+        CHECK(exists(precious));
+        CHECK_FALSE(exists(outside.root + L"\\b.txt"));
+    }
+    TEST_CASE("changed since the scan") {
+        const Sandbox s;
+        const Protection protection(loadKnownPaths());
+        const auto f = s.write(L"a.bin", "one");
+        const auto item = moveOf(f, s.root + L"\\t\\a.bin");
+        s.write(L"a.bin", "another");
+        MoveProgress p;
+        CHECK(moveItem(item, protection, {.permanent = true, .onlyUnder = s.root}, p).why == S::WhyChanged);
+        CHECK(readFile(f) == "another");
+    }
+    TEST_CASE("really to another disk") {
+        wchar_t drive[16];
+        if (!GetEnvironmentVariableW(L"DILIM_TEST_VOLUME", drive, 16)) return;
+        const Sandbox s;
+        const Protection protection(loadKnownPaths());
+        fill(s);
+        const auto before = contents(s.root + L"\\game");
+        const std::wstring to = std::wstring(drive) + L"moved here\\game";
+        MoveProgress p;
+        const auto r = moveItem(moveOf(s.root + L"\\game", to), protection, {.permanent = true}, p);
+        CHECK(r.why == S::Count);
+        CHECK(r.linked);
+        CHECK(contents(to) == before);
+        // Far more than the 400 MB volume holds.
+        const auto big = s.write(L"big.bin", "");
+        fs::resize_file(big, 600ull << 20);
+        CHECK(moveItem(moveOf(big, std::wstring(drive) + L"big.bin"), protection, {.permanent = true}, p).why == S::WhyNoSpace);
+        CHECK(exists(big));
+        fs::remove_all(L"\\\\?\\" + std::wstring(drive) + L"moved here");
+    }
+    TEST_CASE("targets") {
+        const auto k = fakePaths();
+        CHECK(moveTarget(L"C:\\Users\\alex\\Videos\\a.mkv", k, L"D:\\") == L"D:\\Videos\\a.mkv");
+        CHECK(moveTarget(L"C:\\Games\\Racer", k, L"D:\\Old") == L"D:\\Old\\Games\\Racer");
+        CHECK(moveTarget(L"C:\\Users\\alexa\\x", k, L"D:\\") == L"D:\\Users\\alexa\\x");
+    }
+}
+
+TEST_SUITE("export") {
+    TEST_CASE("rows Excel can read") {
+        std::string out;
+        appendCsvRow(out, {L"C:\\a;b", L"say \"hi\"", L"plain, comma", L"\x015F"}, L';');
+        CHECK(out == "\"C:\\a;b\";\"say \"\"hi\"\"\";plain, comma;\xC5\x9F\r\n");
+    }
+    TEST_CASE("folders and files") {
+        const Sandbox s;
+        s.write(L"big\\inner\\a.bin", std::string(50'000, 'a'));
+        s.write(L"small\\b.bin", "b");
+        const auto scan = scanFolder(s.root);
+        const Forest forest{scan.tree.get()};
+        const auto folders = foldersBelow(*scan.tree, {0, 0});
+        REQUIRE(folders.size() == 4);
+        CHECK(scan.tree->name(folders[1].node) == L"big");
+        CHECK(scan.tree->name(folders[2].node) == L"inner");
+        const std::wstring file = s.root + L"\\out.csv";
+        REQUIRE(exportCsv(forest, folders, file));
+        const std::string text = readFile(file);
+        CHECK(std::count(text.begin(), text.end(), '\n') == 5);
+        CHECK(text.starts_with("\xEF\xBB\xBF"));
+        CHECK(text.find(toWtf8(s.root + L"\\big\\inner")) != std::string::npos);
+        CHECK_FALSE(exists(file + L".tmp"));
+        CHECK_FALSE(exportCsv(forest, folders, s.root + L"\\no such folder\\out.csv"));
     }
 }

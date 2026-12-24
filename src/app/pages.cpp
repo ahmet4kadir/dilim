@@ -9,7 +9,7 @@ namespace dilim {
 
 namespace {
 wchar_t groupIcon(Group gr) {
-    constexpr wchar_t n[] = {icon::Clock, icon::Stack, icon::Download, icon::Copy, icon::Code, icon::Large, icon::Game, icon::Bin};
+    constexpr wchar_t n[] = {icon::Clock, icon::Stack, icon::Download, icon::Copy, icon::Code, icon::Large, icon::Game, icon::Update, icon::Bin};
     return n[int(gr)];
 }
 Color riskColor(const Theme& t, Risk r) {
@@ -52,7 +52,7 @@ void App::overview(RectF r) {
     const int perRow = std::max(1, std::min(int(cards.size()), int(r.w / 330)));
     const float cardW = (r.w - 16 * float(perRow - 1)) / float(perRow), cardH = 150;
     const float cardRows = std::ceil(float(cards.size()) / float(perRow));
-    const float content = 34 + cardRows * (cardH + 16) + 470;
+    const float content = 34 + cardRows * (cardH + 16) + 512;
     const float offset = ui.beginScroll(idOf("overview"), body, content, overviewScroll_);
     y = body.y - offset;
     y += g.paragraph(tr(S::OverviewHint), r.x, y, r.w, Font::Body, ui.theme->dim) + 14;
@@ -110,7 +110,7 @@ void App::overview(RectF r) {
 
     if (!session.ready.empty()) {
         const float half = (r.w - 16) * 0.55f;
-        const RectF left{r.x, y, half, 330}, right{r.x + half + 16, y, r.w - half - 16, 330};
+        const RectF left{r.x, y, half, 372}, right{r.x + half + 16, y, r.w - half - 16, 372};
         ui.card(left);
         ui.card(right);
         // What fills the disks: one stacked bar and its table.
@@ -233,6 +233,11 @@ void App::files(RectF r) {
     std::wstring summary = trf(S::MatchSummary, {formatCount(q.count), formatSize(q.bytes)});
     if (q.count > q.top.size()) summary += L"  \x00B7  " + trf(S::ShowingTop, {formatCount(q.top.size())});
     g.text(session.querying ? L"\x2026" : summary, {r.x, y - 4, r.w, 22}, Font::Small, ui.theme->dim);
+    if (host.saveFile) {
+        const float w = ui.buttonWidth(tr(S::ExportCsv), true);
+        if (ui.button(idOf("csv"), {r.x + r.w - w, 18, w, 34}, tr(S::ExportCsv), ButtonKind::Normal, icon::Save, !session.querying && q.count && !session.demo))
+            ui.defer([this] { session.exportFiles(host.saveFile(L"files.csv")); });
+    }
     y += 22;
     const RectF c{r.x, y, r.w, r.h - y - 20};
     ui.card(c);
@@ -332,10 +337,10 @@ void App::cleanup(RectF r) {
     }
 
     // Groups on the left.
-    const float side = 236;
+    const float side = 252;
     for (int i = 0; i < kGroupCount; ++i) {
         const Group gr = Group(i);
-        const RectF b{r.x, y + float(i) * 50, side, 46};
+        const RectF b{r.x, y + float(i) * 47, side, 44};
         const bool on = group == gr;
         if (on) g.fill(b, ui.theme->surface, 6), g.stroke(b, ui.theme->border, 6);
         else if (ui.hover(b)) g.fill(b, ui.theme->hover, 6);
@@ -389,7 +394,7 @@ void App::cleanup(RectF r) {
             }
             float buttons = 0;
             if (!pickable) {
-                const S label = s.action == Action::SteamUninstall ? S::ActionUninstallSteam : s.action == Action::OpenApps ? S::ActionOpenApps : s.action == Action::EmptyBin ? S::ActionEmptyBin : S::ActionCopyCommand;
+                const S label = s.action == Action::SteamUninstall ? S::ActionUninstallSteam : s.action == Action::OpenApps ? S::ActionOpenApps : s.action == Action::EmptyBin ? S::ActionEmptyBin : s.action == Action::WindowsCleanup ? S::ActionWindowsCleanup : S::ActionCopyCommand;
                 const float w = ui.buttonWidth(tr(label));
                 buttons = w + 10;
                 if (ui.button(idOf("act", i), {c.x + c.w - w - 14, c.y + 56, w, 32}, tr(label), ButtonKind::Normal, 0, s.action != Action::EmptyBin || session.canDelete())) {
@@ -397,6 +402,14 @@ void App::cleanup(RectF r) {
                     if (s.action == Action::OpenApps && host.open) ui.defer([this] { host.open(L"ms-settings:appsfeatures"); });
                     if (s.action == Action::CopyCommand && host.copy) host.copy(s.argument);
                     if (s.action == Action::EmptyBin) session.pendingBin = s;
+                    if (s.action == Action::WindowsCleanup && host.diskCleanup) ui.defer([this, drive = s.argument] { host.diskCleanup(drive); });
+                }
+                // Steam moves its games itself, from the game's properties.
+                if (s.action == Action::SteamUninstall) {
+                    const float mw = ui.buttonWidth(tr(S::MoveInSteam));
+                    if (ui.button(idOf("steammove", i), {c.x + c.w - w - mw - 22, c.y + 56, mw, 32}, tr(S::MoveInSteam)) && host.open)
+                        ui.defer([this, id = s.argument] { host.open(L"steam://gameproperties/" + id); });
+                    buttons += mw + 8;
                 }
             }
             g.text(formatSize(s.bytes), {c.x + c.w - 134, c.y + 8, 120, 30}, Font::Title, ui.theme->text, Align::Right);
@@ -442,6 +455,10 @@ void App::cleanup(RectF r) {
                 const std::wstring p = session.path(s.items[0]);
                 m.push_back({tr(S::MenuOpen), [this, p] { host.reveal(p); }});
                 m.push_back({tr(S::MenuCopyPath), [this, p] { host.copy(p); }});
+                m.push_back({L"", {}, true, false, true});
+                if (s.action == Action::Recycle)
+                    m.push_back({tr(S::MenuMove), [this, refs = s.items] { session.askMove(refs); }, session.canDelete() && std::any_of(s.items.begin(), s.items.end(), [&](const auto& x) { return session.whyNotMovable(x) == S::Count; })});
+                m.push_back({tr(S::MenuExclude), [this, where = s.location] { session.exclude(where); }});
                 openMenu({ui.in.x, ui.in.y, 0, 0}, std::move(m));
             }
         }
@@ -463,6 +480,14 @@ void App::cleanup(RectF r) {
         if (ui.button(idOf("review"), {bar.x + bar.w - w - 9, bar.y + 9, w, 34}, label, ButtonKind::Primary, icon::Broom, session.canDelete())) {
             dialogScroll_ = {};
             session.askDelete(chosen);
+        }
+        // Moving suits files worth keeping, not caches and leftovers.
+        const bool keepers = std::all_of(chosen.begin(), chosen.end(), [](const auto* s) { return s->group == Group::Unused || s->group == Group::Downloads || s->group == Group::Games; });
+        const auto move = tr(S::MoveSelected);
+        const float mw = ui.buttonWidth(move, true);
+        if (keepers && session.volumes.size() > 1 && ui.button(idOf("moveselected"), {bar.x + bar.w - w - mw - 19, bar.y + 9, mw, 34}, move, ButtonKind::Normal, icon::Move, session.canDelete())) {
+            dialogScroll_ = {};
+            session.askMove(plan.items);
         }
     }
 }
@@ -591,7 +616,7 @@ void App::settings(RectF r) {
     auto& s = session.settings;
     bool changed = false;
     const RectF body{r.x, top, r.w + 14, r.h - top};
-    const float offset = ui.beginScroll(idOf("settings"), body, 560, settingsScroll_);
+    const float offset = ui.beginScroll(idOf("settings"), body, 660 + 34 * float(std::max<size_t>(1, s.excluded.size())), settingsScroll_);
     float y = top - offset;
     const auto choice = [&](S title, std::initializer_list<std::wstring> options, int current, S hint = S::Count) {
         const float h = hint == S::Count ? 64.f : 86.f;
@@ -629,6 +654,29 @@ void App::settings(RectF r) {
         g.text(trf(S::HistorySize, {formatCount(session.snapshots.size()), formatSize(bytes)}), {c.x + c.w - w - 260, c.y + 16, 230, 32}, Font::Body, ui.theme->dim, Align::Right);
         if (ui.button(idOf("clearhistory"), {c.x + c.w - w - 16, c.y + 15, w, 34}, tr(S::ClearHistory), ButtonKind::Normal, 0, !session.snapshots.empty())) session.clearHistory();
         y += 76;
+    }
+    {
+        const size_t rows = std::max<size_t>(1, s.excluded.size());
+        const RectF c{r.x, y, r.w, 84 + 34 * float(rows)};
+        ui.card(c);
+        g.text(tr(S::SetExcluded), {c.x + 18, c.y + 14, 300, 28}, Font::Strong, ui.theme->text);
+        g.text(tr(S::ExcludedHint), {c.x + 18, c.y + 40, c.w - 36, 22}, Font::Small, ui.theme->dim);
+        const float w = ui.buttonWidth(tr(S::AddFolder));
+        if (ui.button(idOf("addexclude"), {c.x + c.w - w - 16, c.y + 14, w, 34}, tr(S::AddFolder), ButtonKind::Normal, 0, host.pickFolder && !session.demo))
+            ui.defer([this] {
+                if (const auto p = host.pickFolder(); !p.empty()) session.exclude(p);
+            });
+        const float rw = ui.buttonWidth(tr(S::Remove));
+        if (s.excluded.empty()) g.text(tr(S::ExcludedNone), {c.x + 18, c.y + 70, c.w - 36, 30}, Font::Body, ui.theme->dim);
+        size_t removed = SIZE_MAX;
+        for (size_t i = 0; i < s.excluded.size(); ++i) {
+            const float ry = c.y + 70 + 34 * float(i);
+            g.icon(icon::Folder, {c.x + 18, ry, 18, 30}, ui.theme->dim);
+            g.path(s.excluded[i], {c.x + 46, ry, c.w - rw - 80, 30}, Font::Body, ui.theme->text);
+            if (ui.button(idOf("include", i), {c.x + c.w - rw - 16, ry + 1, rw, 28}, tr(S::Remove))) removed = i;
+        }
+        if (removed != SIZE_MAX) session.include(removed);
+        y += c.h + 12;
     }
     g.icon(icon::Shield, {r.x + 16, y + 2, 20, 22}, ui.theme->good);
     y += g.paragraph(tr(S::SetPrivacy), r.x + 46, y + 4, r.w - 60, Font::Body, ui.theme->dim);

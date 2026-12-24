@@ -9,7 +9,7 @@
 namespace dilim {
 
 S groupName(Group g) {
-    constexpr S n[] = {S::GroupTemp, S::GroupCache, S::GroupDownloads, S::GroupDuplicates, S::GroupDeveloper, S::GroupUnused, S::GroupGames, S::GroupBin};
+    constexpr S n[] = {S::GroupTemp, S::GroupCache, S::GroupDownloads, S::GroupDuplicates, S::GroupDeveloper, S::GroupUnused, S::GroupGames, S::GroupWindows, S::GroupBin};
     return n[int(g)];
 }
 S riskName(Risk r) {
@@ -108,6 +108,7 @@ public:
         temp();
         caches();
         bins();
+        windows();
         games();
         for (size_t t = 0; t < in_.forest.size(); ++t) walk(uint16_t(t));
         downloads();
@@ -134,6 +135,7 @@ private:
     // The single exit for suggestions that delete something. Items that the
     // protection refuses are dropped here no matter which rule found them.
     void emit(Suggestion s) {
+        if (in_.protection->excluded(s.location)) return;
         if (s.action == Action::Recycle) {
             std::erase_if(s.items, [&](const NodeRef& r) {
                 const auto& t = tree(r);
@@ -326,6 +328,41 @@ private:
             s.bytes = b.bytes;
             s.reason = {S::ReasonBin, {formatCount(b.items), b.root.substr(0, 2)}};
             s.argument = b.root;
+            emit(std::move(s));
+        }
+    }
+
+    // What Windows leaves behind after updates. Only Windows itself removes
+    // these, through its own Disk Cleanup; here they are measured and shown.
+    void windows() {
+        struct Leftover {
+            const wchar_t* path;
+            S reason;
+            Risk risk;
+        };
+        constexpr Leftover leftovers[] = {
+            {L"Windows.old", S::ReasonWindowsOld, Risk::Medium},
+            {L"$WINDOWS.~BT", S::ReasonWindowsSetup, Risk::Low},
+            {L"$Windows.~WS", S::ReasonWindowsSetup, Risk::Low},
+            {L"Windows\\SoftwareDistribution\\Download", S::ReasonWindowsUpdate, Risk::Low},
+            {L"Windows\\MEMORY.DMP", S::ReasonWindowsDump, Risk::Low},
+        };
+        if (known_.windows.size() < 3) return;
+        const std::wstring drive = known_.windows.substr(0, 3);
+        for (const auto& l : leftovers) {
+            const NodeRef r = locate(drive + l.path);
+            if (r.node == kNoNode || tree(r).node(r.node).alloc < 50 * MB) continue;
+            Suggestion s;
+            s.group = Group::Windows;
+            s.risk = l.risk;
+            s.action = Action::WindowsCleanup;
+            s.title = tree(r).name(r.node) == L"Download" ? L"Windows Update" : tree(r).name(r.node);
+            s.location = tree(r).path(r.node);
+            s.items = {r};
+            s.bytes = tree(r).node(r.node).alloc;
+            s.reason = {l.reason, {}};
+            s.note = {S::NoteWindows, {}};
+            s.argument = drive.substr(0, 2);
             emit(std::move(s));
         }
     }

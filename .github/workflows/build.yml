@@ -57,6 +57,34 @@ jobs:
           ./build/release/dilim-cli.exe --free-memory
           ./build/release/dilim-cli.exe --drivers
 
+      - name: Disk health and startup programs on the runner
+        if: matrix.config == 'release'
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          ./build/release/dilim-cli.exe --health
+          ./build/release/dilim-cli.exe --startup
+
+      # Windows PowerShell, because it brings the accessibility client along.
+      - name: Use the window like a screen reader
+        shell: powershell
+        timeout-minutes: 3
+        run: ./tools/test-accessibility.ps1 -Exe build/${{ matrix.config }}/Dilim.exe
+
+      - name: Save, exclude and move real files through the window
+        shell: powershell
+        timeout-minutes: 3
+        run: ./tools/test-window.ps1 -Exe build/${{ matrix.config }}/Dilim.exe
+
+      - name: Build and test the installer
+        if: matrix.config == 'release'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DExe="$PWD\build\release\Dilim.exe" packaging\dilim.iss
+          if ($LASTEXITCODE) { exit 1 }
+          ./tools/test-installer.ps1 -Setup build/installer/Dilim-Setup.exe
+
       - name: Measure the program
         if: matrix.config == 'release'
         shell: pwsh
@@ -66,7 +94,9 @@ jobs:
         if: matrix.config == 'release'
         with:
           name: Dilim
-          path: build/release/Dilim.exe
+          path: |
+            build/release/Dilim.exe
+            build/installer/Dilim-Setup.exe
           if-no-files-found: error
 
   release:
@@ -83,4 +113,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} Dilim.exe --repo ${{ github.repository }} --generate-notes
+        run: gh release create ${{ github.ref_name }} release/Dilim.exe installer/Dilim-Setup.exe --repo ${{ github.repository }} --generate-notes

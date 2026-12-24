@@ -14,6 +14,7 @@ struct KnownPaths {
     std::vector<std::wstring> programDirs;     // Program Files, ProgramData, ...
     std::vector<std::wstring> oneDrives;
     std::wstring self;                         // our own exe
+    std::vector<std::wstring> excluded;        // chosen by the user in the settings
 };
 
 class Protection {
@@ -27,6 +28,7 @@ public:
     // Top-level system trees that rules do not even look into.
     bool isSystemTree(std::wstring_view path) const;
     bool inOneDrive(std::wstring_view path) const;
+    bool excluded(std::wstring_view path) const;  // at or below an excluded folder
     const KnownPaths& paths() const { return p_; }
 
 private:

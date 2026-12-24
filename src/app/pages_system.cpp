@@ -1,4 +1,4 @@
-// Memory and Drivers pages.
+// Pages about the PC itself: disk health, memory, startup programs, drivers.
 #include <algorithm>
 
 #include "../core/text.h"
@@ -142,6 +142,126 @@ void App::drivers(RectF r) {
             std::vector<MenuItem> m{{tr(S::MenuCopyDetails), [this, details] { host.copy(details); }}};
             if (const wchar_t* page = vendorPage(d)) m.push_back({tr(S::OpenVendorPage), [this, link = std::wstring(page)] { host.open(link); }});
             openMenu({ui.in.x, ui.in.y, 0, 0}, std::move(m));
+        });
+}
+
+// --- disk health ------------------------------------------------------------------------
+
+static std::wstring usedTime(uint64_t hours) {
+    return trf(hours < 48 ? S::HoursN : S::DaysN, {formatCount(hours < 48 ? hours : hours / 24)});
+}
+
+void App::health(RectF r) {
+    float y = pageTitle(r, S::NavHealth);
+    if (!session.healthLoaded) return empty(r, tr(S::HealthLoading));
+    const float bw = ui.buttonWidth(tr(S::Refresh), true);
+    if (ui.button(idOf("rehealth"), {r.x + r.w - bw, 18, bw, 34}, tr(S::Refresh), ButtonKind::Normal, icon::Refresh, !session.healthLoading)) session.loadHealth();
+    y += g.paragraph(tr(S::HealthHint), r.x, y - 8, r.w, Font::Body, ui.theme->dim) + 6;
+
+    struct Fact {
+        S name;
+        std::wstring value;
+    };
+    const float columns = std::max(1.f, std::floor((r.w - 36) / 170));
+    float content = 0;
+    std::vector<std::pair<std::vector<Fact>, float>> cards;
+    for (const auto& d : session.health) {
+        std::vector<Fact> f;
+        if (d.temperature) f.push_back({S::FactTemperature, std::to_wstring(*d.temperature) + L" °C"});
+        if (d.lifeUsed) f.push_back({S::FactLife, formatPercent(*d.lifeUsed / 100.0)});
+        if (d.hours) f.push_back({S::FactHours, usedTime(*d.hours)});
+        if (d.written) f.push_back({S::FactWritten, formatSize(*d.written)});
+        if (d.readable) f.push_back(d.nvme ? Fact{S::FactErrors, formatCount(d.dataErrors)} : Fact{S::FactReplaced, formatCount(d.replaced)});
+        const float h = 104 + float(judge(d).reasons.size()) * 22 + std::ceil(float(f.size()) / columns) * 56;
+        content += h + 14;
+        cards.emplace_back(std::move(f), h);
+    }
+    const RectF body{r.x, y, r.w + 14, r.h - y};
+    y -= ui.beginScroll(idOf("health"), body, content + 10, healthScroll_);
+    for (size_t i = 0; i < cards.size(); ++i) {
+        const DiskHealth& d = session.health[i];
+        const auto& [facts, h] = cards[i];
+        const HealthVerdict v = judge(d);
+        const RectF c{r.x, y, r.w, h};
+        ui.card(c);
+        g.text(d.model, {c.x + 18, c.y + 12, c.w - 200, 30}, Font::Title, ui.theme->text);
+        g.text(d.letters, {c.x + c.w - 178, c.y + 12, 160, 30}, Font::Title, ui.theme->dim, Align::Right);
+        g.text(std::wstring(tr(d.rotational ? S::DiskHdd : S::DiskSsd)) + L"  \x00B7  " + formatSize(d.size), {c.x + 18, c.y + 40, c.w - 36, 20}, Font::Small, ui.theme->dim);
+        const bool bad = v.condition == Condition::Bad, watch = v.condition == Condition::Watch, good = v.condition == Condition::Good;
+        g.icon(good ? icon::Check : v.condition == Condition::Unknown ? icon::Info : icon::Warning, {c.x + 16, c.y + 66, 20, 24}, good ? ui.theme->good : bad ? ui.theme->critical : watch ? ui.theme->serious : ui.theme->dim);
+        g.text(tr(good ? S::HealthGood : bad ? S::HealthBad : watch ? S::HealthWatch : S::HealthUnknown), {c.x + 44, c.y + 66, c.w - 60, 24}, Font::Strong, ui.theme->text);
+        float ty = c.y + 90;
+        for (const auto& reason : v.reasons) {
+            g.text(reason.str(), {c.x + 44, ty, c.w - 60, 22}, Font::Body, ui.theme->text);
+            ty += 22;
+        }
+        ty += 6;
+        for (size_t f = 0; f < facts.size(); ++f) {
+            const float fx = c.x + 18 + float(f % size_t(columns)) * 170, fy = ty + float(f / size_t(columns)) * 56;
+            g.text(tr(facts[f].name), {fx, fy, 160, 20}, Font::Small, ui.theme->dim);
+            g.text(facts[f].value, {fx, fy + 18, 160, 28}, Font::Title, ui.theme->text);
+        }
+        y += h + 14;
+    }
+    ui.endScroll();
+}
+
+// --- startup programs -----------------------------------------------------------------------
+
+void App::startup(RectF r) {
+    float y = pageTitle(r, S::NavStartup);
+    if (!session.startupLoaded) return empty(r, tr(S::StartupLoading));
+    const auto& list = session.startup;
+    if (list.empty()) return empty(r, tr(S::StartupNone));
+    uint64_t bytes = 0;
+    size_t off = 0;
+    for (size_t i = 0; i < list.size(); ++i) {
+        off += !list[i].enabled;
+        // Two entries can start the same program; count it once.
+        const bool again = std::any_of(list.begin(), list.begin() + ptrdiff_t(i), [&](const auto& e) { return e.enabled && equalsIgnoreCase(e.path, list[i].path); });
+        if (list[i].enabled && !again) bytes += session.memoryOf(list[i]);
+    }
+    const RectF top{r.x, y, r.w, 122};
+    ui.card(top);
+    g.text(trf(S::StartupSummary, {formatCount(list.size() - off), formatCount(off)}), {top.x + 18, top.y + 12, top.w - 220, 30}, Font::Title, ui.theme->text);
+    const float sw = ui.buttonWidth(tr(S::StartupOpenSettings));
+    if (ui.button(idOf("startupsettings"), {top.x + top.w - sw - 16, top.y + 14, sw, 32}, tr(S::StartupOpenSettings)) && host.open) ui.defer([this] { host.open(L"ms-settings:startupapps"); });
+    if (bytes) g.text(trf(S::StartupMemory, {formatSize(bytes)}), {top.x + 18, top.y + 44, top.w - 36, 24}, Font::Body, ui.theme->text);
+    g.paragraph(tr(S::StartupHint), top.x + 18, top.y + 74, top.w - 36, Font::Small, ui.theme->dim);
+    y += top.h + 14;
+
+    const RectF c{r.x, y, r.w, r.h - y - 20};
+    ui.card(c);
+    const float bw = std::max(ui.buttonWidth(tr(S::TurnOff)), ui.buttonWidth(tr(S::TurnOn)));
+    table(
+        idOf("startup"), inset(c, 2, 2), {{S::ColProgram, 0.55f}, {S::ColPublisher, 0.45f}, {S::ColMemory, 90, Align::Right}, {S::ColState, 90, Align::Center}, {S::Count, bw + 24}}, list.size(), startupScroll_,
+        [&](size_t i, int column, RectF cell) {
+            const StartupEntry& e = list[i];
+            const Color ink = e.enabled ? ui.theme->text : ui.theme->dim;
+            switch (column) {
+            case 0: {
+                g.text(e.name, cell, Font::Body, ink);
+                const float used = g.measure(e.name, Font::Body) + 10;
+                if (e.missing && used < cell.w - 60) g.text(tr(S::StartupMissing), {cell.x + used, cell.y, cell.w - used, cell.h}, Font::Small, ui.theme->dim);
+                break;
+            }
+            case 1: g.text(e.publisher, cell, Font::Small, ui.theme->dim); break;
+            case 2:
+                if (const uint64_t b = session.memoryOf(e)) g.text(formatSize(b), cell, Font::Body, ink, Align::Right);
+                break;
+            case 3: g.text(tr(e.enabled ? S::StateOn : S::StateOff), cell, Font::Body, ink, Align::Center); break;
+            case 4: {
+                const bool admin = e.forAll() && !session.elevated && !session.demo;
+                const RectF b{cell.x, cell.y + 2, bw, cell.h - 4};
+                if (ui.button(idOf("toggle", i), b, tr(e.enabled ? S::TurnOff : S::TurnOn), ButtonKind::Normal, 0, !admin && !e.locked)) session.toggleStartup(i);
+                if ((admin || e.locked) && ui.hover(b)) ui.tooltip(tr(e.locked ? S::StartupPolicy : S::StartupNeedsAdmin));
+                break;
+            }
+            }
+        },
+        [&](size_t i) {
+            const std::wstring path = list[i].path, command = list[i].command;
+            openMenu({ui.in.x, ui.in.y, 0, 0}, {{tr(S::MenuOpen), [this, path] { host.reveal(path); }, !path.empty() && !list[i].missing}, {tr(S::MenuCopyDetails), [this, command] { host.copy(command); }, !command.empty()}});
         });
 }
 

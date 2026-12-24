@@ -8,6 +8,7 @@
 #include <set>
 
 #include "../core/text.h"
+#include "fileinfo.h"
 #include "volumes.h"
 
 namespace dilim {
@@ -56,27 +57,6 @@ std::wstring imagePath(uint32_t pid) {
     wchar_t path[1024];
     DWORD n = 1024;
     return p && QueryFullProcessImageNameW(p.h, 0, path, &n) ? std::wstring(path, n) : std::wstring();
-}
-
-// "chrome.exe" -> "Google Chrome", from the file's version resource.
-std::wstring description(const std::wstring& path) {
-    DWORD ignored = 0;
-    const DWORD size = GetFileVersionInfoSizeW(path.c_str(), &ignored);
-    if (!size || size > (1u << 20)) return {};
-    std::vector<uint8_t> data(size);
-    if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return {};
-    struct Lang {
-        WORD language, codepage;
-    }* lang = nullptr;
-    UINT n = 0;
-    if (!VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void**>(&lang), &n) || n < sizeof *lang) return {};
-    wchar_t key[64];
-    swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\FileDescription", lang->language, lang->codepage);
-    wchar_t* text = nullptr;
-    if (!VerQueryValueW(data.data(), key, reinterpret_cast<void**>(&text), &n) || !text || n < 2) return {};
-    std::wstring s(text, wcsnlen(text, n));
-    while (!s.empty() && s.back() == L' ') s.pop_back();
-    return s.size() > 80 ? std::wstring() : s;
 }
 
 bool isAppWindow(HWND h) {
@@ -146,7 +126,7 @@ std::vector<AppMemory> MemorySampler::sample() {
             k = {imagePath(r.pid), r.image, r.started};
             if (!k.path.empty()) {
                 const auto [name, fresh] = names_.try_emplace(k.path);
-                if (fresh) name->second = description(k.path);
+                if (fresh) name->second = versionText(k.path, L"FileDescription");
                 if (!name->second.empty()) k.name = name->second;
             }
         }

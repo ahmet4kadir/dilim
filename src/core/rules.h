@@ -7,7 +7,7 @@
 
 namespace dilim {
 
-enum class Group : uint8_t { Temp, Cache, Downloads, Duplicates, Developer, Unused, Games, Bin, Count };
+enum class Group : uint8_t { Temp, Cache, Downloads, Duplicates, Developer, Unused, Games, Windows, Bin, Count };
 enum class Risk : uint8_t { Safe, Low, Medium, High };
 enum class Action : uint8_t {
     Recycle,         // offer to move the items to the Recycle Bin
@@ -15,6 +15,7 @@ enum class Action : uint8_t {
     OpenApps,        // Windows "Installed apps" page
     EmptyBin,        // argument = drive root
     CopyCommand,     // argument = command line
+    WindowsCleanup,  // argument = drive such as "C:"; opens the cleaner of Windows
 };
 constexpr int kGroupCount = static_cast<int>(Group::Count);
 S groupName(Group g);

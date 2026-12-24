@@ -8,12 +8,15 @@
 #include <wincodec.h>
 #include <windowsx.h>
 
+#include <uiautomation.h>
+
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
 
 #include "../core/text.h"
 #include "../platform/volumes.h"
+#include "accessible.h"
 #include "app.h"
 
 using namespace dilim;
@@ -21,6 +24,8 @@ using namespace dilim;
 namespace {
 
 constexpr UINT kWake = WM_APP + 1;
+constexpr UINT kActivate = WM_APP + 2;  // wParam = element chosen through a screen reader
+constexpr UINT kWrite = WM_APP + 3;     // lParam = std::wstring*, owned by the message
 constexpr UINT_PTR kTimer = 1;
 
 struct Options {
@@ -109,6 +114,15 @@ private:
         };
         h.restartElevated = [this] { restartElevated(); };
         h.pickFolder = [this] { return pickFolder(); };
+        h.saveFile = [this](const std::wstring& name) { return saveFile(name); };
+        h.diskCleanup = [this](const std::wstring& drive) {
+            // Windows asks for consent; the user then picks what to remove there.
+            wchar_t dir[MAX_PATH];
+            if (session_.demo || !GetSystemDirectoryW(dir, MAX_PATH)) return;
+            const std::wstring tool = std::wstring(dir) + L"\\cleanmgr.exe";
+            if (GetFileAttributesW(tool.c_str()) == INVALID_FILE_ATTRIBUTES) ShellExecuteW(hwnd_, L"open", L"ms-settings:storagesense", nullptr, nullptr, SW_SHOWNORMAL);
+            else ShellExecuteW(hwnd_, L"runas", tool.c_str(), (L"/d " + drive).c_str(), nullptr, SW_SHOWNORMAL);
+        };
         h.copy = [this](const std::wstring& s) { copyText(s); };
         h.reveal = [this](const std::wstring& p) {
             if (session_.demo || p.find(L'"') != std::wstring::npos) return;
@@ -183,6 +197,7 @@ private:
             target_.Reset();
             invalidate();
         }
+        if (accessible_) accessible_->update(app_.ui.elements, app_.ui.focusedId());
         app_.ui.in.wheel = 0;
         const LPCWSTR cursor = app_.ui.wantsResize ? IDC_SIZEWE : app_.ui.wantsText ? IDC_IBEAM : app_.ui.wantsHand ? IDC_HAND : IDC_ARROW;
         if (cursor != cursor_) SetCursor(LoadCursorW(nullptr, cursor_ = cursor));
@@ -206,7 +221,7 @@ private:
             return 0;
         case WM_GETMINMAXINFO: {
             const float s = float(GetDpiForSystem()) / 96;
-            reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {LONG(900 * s), LONG(560 * s)};
+            reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {LONG(900 * s), LONG(640 * s)};
             return 0;
         }
         case WM_DPICHANGED: {
@@ -275,6 +290,29 @@ private:
             app_.tick();
             if (timer_ != 2000) invalidate();  // otherwise the new sample does
             return 0;
+        case WM_GETOBJECT:
+            if (static_cast<long>(l) != static_cast<long>(UiaRootObjectId)) break;
+            if (!accessible_) {
+                accessible_ = std::make_unique<Accessible>(
+                    hwnd_, [h = hwnd_](Id id) { PostMessageW(h, kActivate, id, 0); },
+                    [h = hwnd_](Id id, std::wstring s) {
+                        auto text = std::make_unique<std::wstring>(std::move(s));
+                        if (PostMessageW(h, kWrite, id, reinterpret_cast<LPARAM>(text.get()))) text.release();
+                    });
+                app_.ui.describe = true;
+                render();
+            }
+            return accessible_->answer(w, l);
+        case kActivate:
+            app_.ui.activate(Id(w));
+            event();
+            return 0;
+        case kWrite: {
+            const std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(l));
+            app_.ui.write(Id(w), *text);
+            event();
+            return 0;
+        }
         case kWake:
             session_.pump();
             updateTimer();
@@ -291,11 +329,13 @@ private:
             invalidate();
             return TRUE;
         case WM_CLOSE:
+            if (session_.moving) session_.moving->cancel = true;
             if (session_.deleting) return 0;  // finish the file operation first
             saveSize();
             DestroyWindow(hwnd_);
             return 0;
         case WM_DESTROY:
+            accessible_.reset();
             PostQuitMessage(0);
             return 0;
         }
@@ -358,6 +398,23 @@ private:
         return r;
     }
 
+    std::wstring saveFile(const std::wstring& name) {
+        ComPtr<IFileSaveDialog> d;
+        ComPtr<IShellItem> item;
+        if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return {};
+        const COMDLG_FILTERSPEC type{L"CSV", L"*.csv"};
+        d->SetFileTypes(1, &type);
+        d->SetDefaultExtension(L"csv");
+        d->SetFileName(name.c_str());
+        d->SetOptions(FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST);
+        if (d->Show(hwnd_) != S_OK || FAILED(d->GetResult(&item))) return {};
+        PWSTR p = nullptr;
+        std::wstring r;
+        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p))) r = p;
+        CoTaskMemFree(p);
+        return r;
+    }
+
     void restartElevated() {
         std::wstring args;
         for (const auto& c : session_.chosen) args += L"--scan " + c.substr(0, 2) + L"\\ ";
@@ -373,6 +430,7 @@ private:
     Session session_;
     App app_;
     ComPtr<ID2D1HwndRenderTarget> target_;
+    std::unique_ptr<Accessible> accessible_;  // once a screen reader has asked
     LPCWSTR cursor_ = IDC_ARROW;
     bool tracking_ = false;
     unsigned timer_ = 0;  // milliseconds, 0 = off

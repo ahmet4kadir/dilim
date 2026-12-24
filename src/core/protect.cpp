@@ -58,6 +58,10 @@ S Protection::check(std::wstring_view path) const {
     if (path.size() == 3) return S::WhyContainer;
     if (isSystemTree(path)) return S::WhyProtected;
 
+    if (excluded(path)) return S::WhyExcluded;
+    for (const auto& e : p_.excluded)
+        if (!e.empty() && isSameOrUnder(e, path)) return S::WhyExcluded;
+
     const auto isOrContains = [&](const std::wstring& place) { return !place.empty() && isSameOrUnder(place, path); };
     if (isOrContains(p_.windows) || isOrContains(p_.self)) return S::WhyProtected;
     for (const auto& d : p_.programDirs)
@@ -94,6 +98,12 @@ S Protection::check(std::wstring_view path) const {
         if (isSameOrUnder(path, shell) && !isSameOrUnder(path, joinPath(shell, L"INetCache"))) return S::WhyProtected;
     }
     return S::Count;
+}
+
+bool Protection::excluded(std::wstring_view path) const {
+    for (const auto& e : p_.excluded)
+        if (!e.empty() && isSameOrUnder(path, e)) return true;
+    return false;
 }
 
 bool Protection::inOneDrive(std::wstring_view path) const {

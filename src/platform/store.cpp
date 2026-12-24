@@ -21,7 +21,10 @@ Settings Store::loadSettings() const {
     for (size_t at = 0; at < text.size();) {
         const size_t end = std::min(text.find('\n', at), text.size());
         const std::string line = text.substr(at, end - at);
-        if (const size_t eq = line.find('='); eq != std::string::npos) values[line.substr(0, eq)] = atoi(line.c_str() + eq + 1);
+        if (const size_t eq = line.find('='); eq != std::string::npos) {
+            if (line.starts_with("exclude=")) s.excluded.push_back(toWide(line.substr(eq + 1)));
+            else values[line.substr(0, eq)] = atoi(line.c_str() + eq + 1);
+        }
         at = end + 1;
     }
     const auto get = [&](const char* key, int fallback, int low, int high) {
@@ -47,6 +50,7 @@ void Store::saveSettings(const Settings& s) const {
     put("unusedDays", int(s.unusedDays));
     put("width", s.width);
     put("height", s.height);
+    for (const auto& e : s.excluded) t += "exclude=" + toWtf8(e) + "\n";
     writeFile(folder_ + L"\\settings.txt", t);
 }
 

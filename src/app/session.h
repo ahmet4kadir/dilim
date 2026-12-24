@@ -14,8 +14,12 @@
 #include "../platform/deleter.h"
 #include "../platform/drivers.h"
 #include "../platform/duplicates.h"
+#include "../platform/export.h"
+#include "../platform/health.h"
 #include "../platform/memory.h"
+#include "../platform/mover.h"
 #include "../platform/scanner.h"
+#include "../platform/startup.h"
 #include "../platform/store.h"
 
 namespace dilim {
@@ -49,10 +53,21 @@ struct PendingDelete {
     size_t lastCopies = 0;
     bool cloud = false, permanent = false;
 };
+struct PendingMove {
+    std::vector<NodeRef> refs;
+    std::vector<MoveItem> items;
+    uint64_t bytes = 0;
+    std::wstring target;     // folder on another disk, empty = none available
+    uint64_t free = 0;       // there
+    bool folders = false, binTooSmall = false;
+    bool permanent = false, leaveLink = true;
+    bool fits() const { return bytes < free; }
+    bool ready() const { return !target.empty() && fits() && (permanent || !binTooSmall); }
+};
 struct DeleteReport {
     size_t removed = 0;
     uint64_t bytes = 0;
-    bool permanent = false;
+    bool permanent = false, moved = false;
     std::vector<std::pair<std::wstring, S>> skipped;
 };
 
@@ -120,6 +135,22 @@ public:
     void confirmBin(HWND owner);
     S whyProtected(const NodeRef& ref) const;
 
+    // --- moving to another disk -----------------------------------------------------
+    std::optional<PendingMove> pendingMove;
+    std::shared_ptr<MoveProgress> moving;  // set while running, together with `deleting`
+    S whyNotMovable(const NodeRef& ref) const;
+    std::vector<const Volume*> moveTargets(const std::vector<NodeRef>& refs) const;
+    void askMove(std::vector<NodeRef> refs);
+    void setMoveTarget(const std::wstring& folder);
+    void confirmMove(HWND owner);
+
+    // --- excluded folders and CSV files -----------------------------------------------
+    void exclude(const std::wstring& path);
+    void include(size_t index);
+    void exportFiles(const std::wstring& file);  // everything the filter matches
+    void exportFolders(const NodeRef& top, const std::wstring& file);
+    std::optional<Text> notice;  // shown until the user closes it
+
     // --- history ------------------------------------------------------------------------
     std::vector<Store::Item> snapshots;
     void loadHistory();
@@ -137,6 +168,18 @@ public:
     void freeMemoryNow();
     void confirmClose();
 
+    // --- disk health -----------------------------------------------------------------
+    std::vector<DiskHealth> health;
+    bool healthLoaded = false, healthLoading = false;
+    void loadHealth();
+
+    // --- startup programs ---------------------------------------------------------------
+    std::vector<StartupEntry> startup;
+    bool startupLoaded = false, startupLoading = false;
+    void loadStartup();
+    void toggleStartup(size_t index);
+    uint64_t memoryOf(const StartupEntry& e) const;  // while it runs, else 0
+
     // --- drivers -----------------------------------------------------------------------
     std::vector<DriverInfo> drivers;
     bool driversLoaded = false, driversLoading = false;
@@ -149,6 +192,7 @@ private:
     void post(std::function<void()> f);
     void start(std::function<void()> work);
     void rebuild();
+    void saveCsv(std::function<std::vector<NodeRef>(const Forest&)> pick, const std::wstring& file);
     void analyze();
     Trees trees() const;
     static Forest raw(const Trees& t);
@@ -179,6 +223,8 @@ std::vector<Snapshot> history(uint32_t now);
 MemoryStatus memory();
 std::vector<AppMemory> apps();
 std::vector<DriverInfo> drivers(uint32_t now);
+std::vector<DiskHealth> health();
+std::vector<StartupEntry> startup();
 std::vector<DriverUpdate> driverUpdates(uint32_t now);
 }  // namespace demo
 

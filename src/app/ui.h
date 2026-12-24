@@ -27,6 +27,17 @@ struct Input {
 
 enum class ButtonKind : uint8_t { Normal, Primary, Ghost, Danger };
 
+// What a screen reader is told about the window.
+enum class Role : uint8_t { Button, CheckBox, Radio, Tab, Edit, Text };
+struct Element {
+    Id id = 0;
+    Role role = Role::Button;
+    RectF rect;
+    std::wstring name, value;
+    bool on = false, usable = true, focusable = false;
+    size_t order = 0;  // texts drawn before it
+};
+
 struct ScrollState {
     float y = 0;
 };
@@ -47,6 +58,15 @@ public:
     std::vector<std::function<void()>> takeDeferred() { return std::exchange(deferred_, {}); }
 
     bool enabled = true;  // false while drawing below a dialog
+    void beginDialog();   // from here on only the dialog reacts
+
+    bool describe = false;  // fill `elements` in every frame
+    std::vector<Element> elements;
+    void activate(Id id) { remote_ = id; }  // as if it was clicked in the next frame
+    void write(Id id, std::wstring text) { writeTo_ = id, writeText_ = std::move(text); }
+    // Refines the control that was drawn last.
+    void mark(Role role, bool on);
+    Id focusedId() const { return focus_; }
     bool hover(RectF r) const;
     // Click behaviour including keyboard focus. Returns true when activated.
     bool clickable(Id id, RectF r, bool tabStop = true);
@@ -73,9 +93,11 @@ public:
     bool wantsHand = false, wantsResize = false, wantsText = false;
 
 private:
-    struct Scroll {
-        RectF rect;
-    };
+    void tell(Id id, Role role, RectF r, bool usable, bool focusable);
+    void nameElements();
+    std::vector<Gfx::Note> texts_;
+    Id remote_ = 0, writeTo_ = 0;
+    std::wstring writeText_;
     std::vector<RectF> clips_;
     std::vector<Id> stops_;
     Id active_ = 0, focus_ = 0;
@@ -90,7 +112,7 @@ namespace icon {
 constexpr wchar_t Home = 0xE80F, Tree = 0xE8FD, Search = 0xE721, Pie = 0xEB05, Broom = 0xEA99, History = 0xE81C, Settings = 0xE713, Drive = 0xEDA2,
                   Folder = 0xE8B7, File = 0xE8A5, Right = 0xE76C, Down = 0xE70D, Check = 0xE73E, Close = 0xE711, Shield = 0xEA18, Cloud = 0xE753,
                   Link = 0xE71B, Lock = 0xE72E, Delete = 0xE74D, Up = 0xE74A, Refresh = 0xE72C, Warning = 0xE7BA, Info = 0xE946, Copy = 0xE8C8,
-                  Clock = 0xE823, Game = 0xE7FC, Code = 0xE943, Download = 0xE896, Stack = 0xE8C8, Large = 0xE7B8, Bin = 0xE74D, Open = 0xE8A7, Memory = 0xE950, Driver = 0xE772;
+                  Clock = 0xE823, Game = 0xE7FC, Code = 0xE943, Download = 0xE896, Stack = 0xE8C8, Large = 0xE7B8, Bin = 0xE74D, Open = 0xE8A7, Memory = 0xE950, Driver = 0xE772, Health = 0xE95E, Power = 0xE7E8, Update = 0xE777, Move = 0xE8DE, Save = 0xE74E;
 }
 
 }  // namespace dilim

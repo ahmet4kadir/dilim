@@ -151,8 +151,31 @@ TEST_SUITE("rules") {
             w.c.file(p, 5 * G, 2000);
         w.c.file(L"Program Files (x86)\\Y\\package.json", 10, 2000);
         w.run();
-        CHECK(w.found.empty());
+        // Windows.old is shown, but only Windows' own cleaner may remove it.
+        REQUIRE(w.found.size() == 1);
+        CHECK(w.found[0].action == Action::WindowsCleanup);
+        CHECK(w.found[0].argument == L"C:");
+        CHECK(planItems(w.input.forest, {&w.found[0]}).items.empty());
         CHECK(duplicateCandidates(w.input, M).empty());
+    }
+    TEST_CASE("excluded folders are never suggested") {
+        World w;
+        w.d.file(L"Films\\old.mkv", 5 * G, 900);
+        w.d.file(L"Backups\\a.zip", 5 * G, 900);
+        w.d.file(L"Backups2\\b.zip", 6 * G, 900);
+        w.bins = {{L"D:\\", 3, G}};
+        w.run();
+        CHECK(w.at(L"D:\\Backups\\a.zip"));
+        auto paths = fakePaths();
+        paths.excluded = {L"d:\\backups"};
+        w.protection = Protection(paths);
+        w.run();
+        CHECK_FALSE(w.at(L"D:\\Backups\\a.zip"));
+        CHECK(w.at(L"D:\\Backups2\\b.zip"));  // only starts with the same letters
+        CHECK(w.at(L"D:\\Films\\old.mkv"));
+        CHECK(w.at(L"D:\\"));
+        CHECK(w.protection.check(L"D:\\Backups\\a.zip") == S::WhyExcluded);
+        CHECK(w.protection.check(L"D:\\Backups") == S::WhyExcluded);
     }
     TEST_CASE("developer leftovers") {
         World w;

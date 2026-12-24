@@ -43,11 +43,11 @@ void App::frame(RectF area) {
     }
     ui.beginFrame(area);
     g.fill(area, ui.theme->page);
-    const bool dialog = session.pending || session.pendingBin || session.pendingClose || session.report || session.deleting;
+    const bool dialog = session.pending || session.pendingBin || session.pendingClose || session.pendingMove || session.notice || session.report || session.deleting;
     ui.enabled = !dialog;
 
     if (ui.enabled && ui.in.key) {
-        if (ui.in.ctrl && ui.in.key >= '1' && ui.in.key < '1' + int(Page::Count)) page = Page(ui.in.key - '1');
+        if (ui.in.ctrl && ui.in.key >= '1' && ui.in.key < '1' + std::min(9, int(Page::Count))) page = Page(ui.in.key - '1');
         if (ui.in.ctrl && ui.in.key == 'F') page = Page::Files, ui.focus(idOf("search"));
         if (ui.in.key == VK_F5 && !session.scanning()) session.scan({session.chosen.begin(), session.chosen.end()});
     }
@@ -56,6 +56,8 @@ void App::frame(RectF area) {
         shownPage_ = page;
         if (page == Page::Memory) session.freed.reset(), session.closeNote = {}, session.refreshMemory();
         if (page == Page::Drivers && !session.driversLoaded) session.loadDrivers();
+        if (page == Page::Health) session.loadHealth();
+        if (page == Page::Startup) session.loadStartup(), session.refreshMemory();
     }
     const RectF nav{0, 0, 196, area.h};
     navigation(nav);
@@ -67,19 +69,21 @@ void App::frame(RectF area) {
     case Page::Types: types(r); break;
     case Page::Cleanup: cleanup(r); break;
     case Page::History: history(r); break;
+    case Page::Health: health(r); break;
     case Page::Memory: memory(r); break;
+    case Page::Startup: startup(r); break;
     case Page::Drivers: drivers(r); break;
     default: settings(r); break;
     }
     if (dialog) {
-        ui.enabled = true;
-        ui.wantsHand = ui.wantsResize = ui.wantsText = false;
-        ui.tooltip({});
+        ui.beginDialog();
         g.fill(area, {0x000000, ui.theme->dark ? 0.55f : 0.35f});
-        if (session.deleting) busyDialog();
+        if (session.notice) noticeDialog();
+        else if (session.deleting) busyDialog();
         else if (session.report) reportDialog();
         else if (session.pendingBin) binDialog();
         else if (session.pendingClose) closeDialog();
+        else if (session.pendingMove) moveDialog();
         else confirmDialog();
     }
     ui.endFrame();
@@ -96,7 +100,8 @@ void App::navigation(RectF r) {
         wchar_t icon;
     };
     constexpr Item items[] = {{Page::Overview, S::NavOverview, icon::Home}, {Page::Explore, S::NavExplore, icon::Tree}, {Page::Files, S::NavFiles, icon::Search},
-                              {Page::Types, S::NavTypes, icon::Pie}, {Page::Cleanup, S::NavCleanup, icon::Broom}, {Page::History, S::NavHistory, icon::History}, {Page::Memory, S::NavMemory, icon::Memory}, {Page::Drivers, S::NavDrivers, icon::Driver},
+                              {Page::Types, S::NavTypes, icon::Pie}, {Page::Cleanup, S::NavCleanup, icon::Broom}, {Page::History, S::NavHistory, icon::History}, {Page::Health, S::NavHealth, icon::Health}, {Page::Memory, S::NavMemory, icon::Memory},
+                              {Page::Startup, S::NavStartup, icon::Power}, {Page::Drivers, S::NavDrivers, icon::Driver},
                               {Page::Settings, S::NavSettings, icon::Settings}};
     float at = 74;
     for (const auto& i : items) {
@@ -111,6 +116,7 @@ void App::navigation(RectF r) {
         g.icon(i.icon, {b.x + 12, b.y, 18, b.h}, on ? ui.theme->accent : ui.theme->dim);
         g.text(tr(i.name), {b.x + 42, b.y, b.w - 48, b.h}, on ? Font::Strong : Font::Body, ui.theme->text);
         if (ui.clickable(idOf("nav", int(i.page)), b)) page = i.page;
+        ui.mark(Role::Tab, on);
         at += 42;
     }
 }
@@ -138,6 +144,11 @@ void App::nodeMenu(NodeRef ref) {
     };
     if (session.tree(ref).isDir(ref.node)) items.push_back({tr(S::MenuZoom), [this, ref] { page = Page::Explore, zoomTo(ref); }});
     items.push_back({L"", {}, true, false, true});
+    if (host.saveFile && session.tree(ref).isDir(ref.node) && !session.demo)
+        items.push_back({tr(S::MenuExportFolders), [this, ref] { session.exportFolders(ref, host.saveFile(L"folders.csv")); }});
+    items.push_back({tr(S::MenuExclude), [this, path] { session.exclude(path); }, ref.node != 0 && !session.analyzing});
+    items.push_back({L"", {}, true, false, true});
+    items.push_back({tr(S::MenuMove), [this, ref] { session.askMove({ref}); }, session.canDelete() && session.whyNotMovable(ref) == S::Count});
     items.push_back({tr(S::MenuRecycle), [this, ref] { session.askDelete(ref); }, canRecycle});
     openMenu({ui.in.x, ui.in.y, 0, 0}, std::move(items));
 }
@@ -259,6 +270,19 @@ void App::binDialog() {
 }
 
 void App::busyDialog() {
+    if (const auto m = session.moving) {
+        const RectF r = dialogFrame(460, 170);
+        const auto stage = m->stage.load();
+        g.text(tr(stage == MoveStage::Copying ? S::MoveCopying : stage == MoveStage::Comparing ? S::MoveComparing : S::MoveFinishing), {r.x, r.y, r.w, 26}, Font::Strong, ui.theme->text);
+        const uint64_t total = m->total, done = m->done;
+        ui.bar({r.x, r.y + 42, r.w, 8}, total ? double(done) / double(total) : 0, ui.theme->accent);
+        // Copying and comparing each go through all bytes once.
+        g.text(formatSize(done / 2) + L" / " + formatSize(total / 2), {r.x, r.y + 56, r.w * 0.6f, 22}, Font::Small, ui.theme->dim);
+        g.text(formatCount(std::min(session.deleteDone + 1, session.deleteTotal)) + L" / " + formatCount(session.deleteTotal), {r.x, r.y + 56, r.w, 22}, Font::Small, ui.theme->dim, Align::Right);
+        const float w = ui.buttonWidth(tr(S::Cancel));
+        if (ui.button(idOf("stopmove"), {r.x + r.w - w, r.y + r.h - 34, w, 34}, tr(S::Cancel), ButtonKind::Normal, 0, !m->cancel && stage != MoveStage::Finishing)) m->cancel = true;
+        return;
+    }
     const RectF r = dialogFrame(420, 120);
     g.text(tr(S::Deleting), {r.x, r.y, r.w, 26}, Font::Strong, ui.theme->text);
     if (session.deleteTotal) {
@@ -267,16 +291,82 @@ void App::busyDialog() {
     }
 }
 
+void App::noticeDialog() {
+    const std::wstring text = session.notice->str();
+    const float h = g.paragraph(text, 0, 0, 432, Font::Body, ui.theme->text, false);
+    const RectF r = dialogFrame(480, h + 100);
+    g.paragraph(text, r.x, r.y, r.w, Font::Body, ui.theme->text);
+    const float w = ui.buttonWidth(tr(S::Close));
+    if (ui.button(idOf("noticed"), {r.x + r.w - w, r.y + r.h - 36, w, 36}, tr(S::Close), ButtonKind::Primary) || ui.in.key == VK_ESCAPE) session.notice.reset();
+}
+
+void App::moveDialog() {
+    PendingMove& m = *session.pendingMove;
+    const RectF r = dialogFrame(660, 540);
+    float y = r.y;
+    g.text(tr(S::MoveTitle), {r.x, y, r.w, 30}, Font::Title, ui.theme->text);
+    y += 38;
+    y += g.paragraph(trf(S::MoveBody, {formatCount(m.items.size()), formatSize(m.bytes)}), r.x, y, r.w, Font::Body, ui.theme->text) + 12;
+
+    g.text(tr(S::MoveTarget), {r.x, y, 70, 34}, Font::Strong, ui.theme->text);
+    const RectF box{r.x + 74, y, 270, 34};
+    if (ui.dropdown(idOf("movetarget"), box, m.target.empty() ? std::wstring(tr(S::MoveNoTarget)) : m.target)) {
+        std::vector<MenuItem> items;
+        for (const auto* v : session.moveTargets(m.refs))
+            items.push_back({v->root.substr(0, 2) + L"  " + v->label + L"  \x00B7  " + trf(S::MoveTargetFree, {formatSize(v->free)}), [this, root = v->root] { session.setMoveTarget(root); }, true, m.target == v->root});
+        if (host.pickFolder && !session.demo) {
+            items.push_back({L"", {}, true, false, true});
+            items.push_back({tr(S::MoveOtherFolder), [this] {
+                                 if (const auto p = host.pickFolder(); !p.empty()) session.setMoveTarget(p);
+                             }});
+        }
+        openMenu({box.x, box.y + box.h, box.w, 0}, std::move(items));
+    }
+    const RectF room{box.x + box.w + 14, y, r.w - box.w - 90, 34};
+    if (!m.target.empty() && m.fits()) g.text(trf(S::MoveTargetFree, {formatSize(m.free)}), room, Font::Body, ui.theme->dim);
+    else if (!m.target.empty()) g.text(trf(S::MoveTooLarge, {formatSize(m.bytes), formatSize(m.free)}), room, Font::Body, ui.theme->text);
+    y += 46;
+
+    const float bottom = r.y + r.h, options = m.folders ? 136.f : 108.f;
+    const RectF list{r.x, y, r.w, bottom - options - 8 - y};
+    g.fill(list, ui.theme->page, 6);
+    const float offset = ui.beginScroll(idOf("movelist"), list, float(m.items.size()) * 44 + 12, dialogScroll_);
+    for (size_t i = size_t(offset / 44); i < m.items.size() && float(i) * 44 - offset < list.h; ++i) {
+        const float ly = list.y + 6 + float(i) * 44 - offset;
+        g.text(formatSize(session.tree(m.refs[i]).node(m.refs[i].node).alloc), {list.x + list.w - 104, ly, 86, 22}, Font::Small, ui.theme->dim, Align::Right);
+        g.path(m.items[i].from, {list.x + 12, ly, list.w - 124, 22}, Font::Small, ui.theme->text);
+        g.icon(icon::Right, {list.x + 10, ly + 20, 14, 20}, ui.theme->dim, true);
+        g.path(m.items[i].to, {list.x + 28, ly + 20, list.w - 46, 20}, Font::Small, ui.theme->dim);
+    }
+    ui.endScroll();
+
+    y = bottom - options;
+    if (m.folders) {
+        if (ui.checkbox(idOf("movelink"), {r.x, y, 22, 26}, m.leaveLink)) m.leaveLink = !m.leaveLink;
+        g.text(tr(S::MoveLink), {r.x + 30, y, r.w - 30, 26}, Font::Body, ui.theme->text);
+        y += 28;
+    }
+    if (ui.checkbox(idOf("movepermanent"), {r.x, y, 22, 26}, m.permanent)) m.permanent = !m.permanent;
+    g.text(tr(S::MovePermanent), {r.x + 30, y, r.w - 30, 26}, Font::Body, ui.theme->text);
+    y += 28;
+    if (!m.permanent) g.text(tr(m.binTooSmall ? S::MoveBinTooSmall : S::MoveBinHint), {r.x + 30, y - 2, r.w - 30, 20}, Font::Small, m.binTooSmall ? ui.theme->text : ui.theme->dim);
+
+    const float w = ui.buttonWidth(tr(S::MoveStart), true), cw = ui.buttonWidth(tr(S::Cancel));
+    if (ui.button(idOf("domove"), {r.x + r.w - w, bottom - 36, w, 36}, tr(S::MoveStart), ButtonKind::Primary, icon::Move, m.ready())) return session.confirmMove(host.window);
+    if (ui.button(idOf("no"), {r.x + r.w - w - cw - 10, bottom - 36, cw, 36}, tr(S::Cancel)) || ui.in.key == VK_ESCAPE) session.pendingMove.reset();
+}
+
 void App::reportDialog() {
     const DeleteReport& p = *session.report;
     const RectF r = dialogFrame(560, p.skipped.empty() ? 190.f : 420.f);
     g.text(tr(S::ResultTitle), {r.x, r.y, r.w, 30}, Font::Title, ui.theme->text);
     float y = r.y + 40;
-    y += g.paragraph(trf(p.permanent ? S::ResultDeleted : S::ResultMoved, {formatCount(p.removed), formatSize(p.bytes)}), r.x, y, r.w, Font::Body, ui.theme->text) + 6;
+    y += g.paragraph(trf(p.moved ? S::ResultRelocated : p.permanent ? S::ResultDeleted : S::ResultMoved, {formatCount(p.removed), formatSize(p.bytes)}), r.x, y, r.w, Font::Body, ui.theme->text) + 6;
     if (session.demo) y += g.paragraph(tr(S::ResultSimulated), r.x, y, r.w, Font::Body, ui.theme->dim) + 6;
     const float bottom = r.y + r.h;
     if (!p.skipped.empty()) {
-        y += g.paragraph(trf(S::ResultSkipped, {formatCount(p.skipped.size())}), r.x, y, r.w, Font::Strong, ui.theme->text) + 6;
+        const auto left = std::count_if(p.skipped.begin(), p.skipped.end(), [](const auto& s) { return s.second != S::ResultLeftover; });
+        if (left) y += g.paragraph(trf(S::ResultSkipped, {formatCount(uint64_t(left))}), r.x, y, r.w, Font::Strong, ui.theme->text) + 6;
         const RectF list{r.x, y, r.w, bottom - 50 - y};
         const float offset = ui.beginScroll(idOf("skipped"), list, float(p.skipped.size()) * 40, dialogScroll_);
         for (size_t i = size_t(offset / 40); i < p.skipped.size() && float(i) * 40 - offset < list.h; ++i) {

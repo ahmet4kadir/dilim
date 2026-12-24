@@ -1,9 +1,17 @@
 #include <algorithm>
+#include <array>
+#include <filesystem>
+
+#include <objbase.h>
 
 #include "../src/core/drivers.h"
+#include "../src/core/health.h"
 #include "../src/core/memory.h"
 #include "../src/platform/drivers.h"
+#include "../src/platform/environment.h"
+#include "../src/platform/health.h"
 #include "../src/platform/memory.h"
+#include "../src/platform/startup.h"
 #include "support.h"
 
 using namespace test;
@@ -114,5 +122,125 @@ TEST_SUITE("drivers") {
         const auto list = listDrivers();
         CHECK(list.size() > 5);
         CHECK(std::any_of(list.begin(), list.end(), [](const auto& d) { return !d.version.empty() && d.date != 0; }));
+    }
+}
+
+TEST_SUITE("health") {
+    TEST_CASE("NVMe report") {
+        std::vector<uint8_t> b(512);
+        const auto put = [&](size_t at, uint64_t v, int n) { for (int i = 0; i < n; ++i) b[at + size_t(i)] = uint8_t(v >> (8 * i)); };
+        put(1, 273 + 41, 2);
+        b[3] = 100, b[4] = 10, b[5] = 21;
+        put(48, 100'000'000, 8);
+        put(128, 9000, 8);
+        DiskHealth d;
+        REQUIRE(parseNvme(b, d));
+        CHECK(*d.temperature == 41);
+        CHECK(*d.lifeUsed == 21);
+        CHECK(*d.written == 51'200'000'000'000);
+        CHECK(*d.hours == 9000);
+        CHECK(judge(d).condition == Condition::Good);
+        CHECK(judge(d).reasons.empty());
+        b[0] = 2;  // only the temperature warning: not a failing disk
+        d = {};
+        REQUIRE(parseNvme(b, d));
+        CHECK(judge(d).condition == Condition::Good);
+        b[0] = 8;  // became read-only
+        d = {};
+        REQUIRE(parseNvme(b, d));
+        CHECK(judge(d).condition == Condition::Bad);
+        d = {};
+        CHECK_FALSE(parseNvme(std::vector<uint8_t>(512), d));
+        CHECK_FALSE(parseNvme(std::vector<uint8_t>(100, 1), d));
+        CHECK(judge(d).condition == Condition::Unknown);
+    }
+    TEST_CASE("SATA report") {
+        const auto table = [](std::initializer_list<std::array<uint64_t, 3>> rows) {
+            std::vector<uint8_t> b(512);
+            size_t at = 2;
+            for (const auto& [id, value, raw] : rows) {
+                b[at] = uint8_t(id), b[at + 3] = uint8_t(value);
+                for (int i = 0; i < 6; ++i) b[at + 5 + size_t(i)] = uint8_t(raw >> (8 * i));
+                at += 12;
+            }
+            return b;
+        };
+        DiskHealth ssd;
+        REQUIRE(parseAta(table({{5, 100, 0}, {9, 99, 0x0000'1234'0000'16BCull}, {194, 67, 0x0012'0000'0021ull}, {231, 93, 0}}), ssd));
+        CHECK(*ssd.hours == 0x16BC);  // the maker's minutes are ignored
+        CHECK(*ssd.temperature == 33);
+        CHECK(*ssd.lifeUsed == 7);
+        CHECK(judge(ssd).condition == Condition::Good);
+        DiskHealth disk;
+        disk.rotational = true;
+        REQUIRE(parseAta(table({{5, 90, 24}, {197, 100, 8}, {202, 50, 0}}), disk));
+        CHECK_FALSE(disk.lifeUsed);  // means something else on a hard disk
+        const auto v = judge(disk);
+        CHECK(v.condition == Condition::Watch);
+        CHECK(v.reasons.size() == 2);
+        disk.failing = true;
+        CHECK(judge(disk).condition == Condition::Bad);
+        CHECK_FALSE(parseAta(std::vector<uint8_t>(512), disk));
+    }
+    TEST_CASE("reading this PC") {
+        const auto disks = readDisks();
+        REQUIRE_FALSE(disks.empty());
+        CHECK(std::any_of(disks.begin(), disks.end(), [](const auto& d) { return d.letters.find(L"C:") != std::wstring::npos && d.size > 0; }));
+    }
+}
+
+TEST_SUITE("startup") {
+    TEST_CASE("the program in a command line") {
+        CHECK(commandProgram(L"\"C:\\A b\\c.exe\" --tray") == L"C:\\A b\\c.exe");
+        CHECK(commandProgram(L"C:\\A b\\c.exe --tray") == L"C:\\A b\\c.exe");
+        CHECK(commandProgram(L"C:\\my.exe tools\\c.EXE") == L"C:\\my.exe");
+        CHECK(commandProgram(L"rundll32 x,y") == L"rundll32");
+        CHECK(commandProgram(L"") == L"");
+    }
+    TEST_CASE("turning off and on") {
+        // A private registry file and folder. The real ones are not touched.
+        wchar_t temp[MAX_PATH];
+        GetTempPathW(MAX_PATH, temp);
+        const std::wstring folder = std::wstring(temp) + L"DilimStartup-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+        REQUIRE(CreateDirectoryW(folder.c_str(), nullptr));
+        const std::wstring hiveFile = folder + L"\\hive.dat";
+        HKEY hive = nullptr;
+        REQUIRE(RegLoadAppKeyW(hiveFile.c_str(), &hive, KEY_ALL_ACCESS, 0, 0) == ERROR_SUCCESS);
+        const auto set = [&](const wchar_t* key, const wchar_t* name, std::wstring_view v) { REQUIRE(RegSetKeyValueW(hive, key, name, REG_SZ, v.data(), DWORD(v.size() * 2 + 2)) == ERROR_SUCCESS); };
+        set(L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Notes", L"\"C:\\Windows\\System32\\notepad.exe\" /min");
+        set(L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Ghost", L"C:\\No such folder\\ghost.exe");
+        const wchar_t* store = L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Maker.Player_abc\\PlayerStart";
+        const DWORD on = 2;
+        REQUIRE(RegSetKeyValueW(hive, store, L"State", REG_DWORD, &on, 4) == ERROR_SUCCESS);
+        const std::wstring links = folder + L"\\links";
+        REQUIRE(CreateDirectoryW(links.c_str(), nullptr));
+        REQUIRE(writeFile(links + L"\\tool.cmd", "exit"));
+
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        const StartupPlaces places{hive, nullptr, links, L""};
+        auto all = listStartup(places);
+        REQUIRE(all.size() == 4);
+        const auto find = [&](std::wstring_view name) -> StartupEntry& { return *std::find_if(all.begin(), all.end(), [&](const auto& e) { return e.name == name; }); };
+        CHECK(find(L"Ghost").missing);
+        CHECK_FALSE(find(L"Notes").missing);
+        CHECK(find(L"Notes").publisher.starts_with(L"Microsoft"));
+        CHECK(find(L"Player").source == StartupSource::Store);
+        for (const auto* name : {L"Notes", L"Player", L"tool"}) {
+            CHECK(find(name).enabled);
+            REQUIRE(setStartup(places, find(name), false));
+            all = listStartup(places);
+            CHECK_FALSE(find(name).enabled);
+            REQUIRE(setStartup(places, find(name), true));
+            all = listStartup(places);
+            CHECK(find(name).enabled);
+        }
+        CHECK(all.size() == 4);  // entries are switched, never removed
+        StartupEntry policy = find(L"Player");
+        policy.locked = true;
+        CHECK_FALSE(setStartup(places, policy, false));
+        if (SUCCEEDED(com)) CoUninitialize();
+        RegCloseKey(hive);
+        std::error_code e;
+        std::filesystem::remove_all(folder, e);
     }
 }

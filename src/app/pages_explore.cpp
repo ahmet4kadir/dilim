@@ -266,7 +266,9 @@ void App::treemapPane(RectF r) {
         if (SUCCEEDED(window->CreateCompatibleRenderTarget({wanted.w, wanted.h}, &mapBitmap_))) {
             g.setTarget(mapBitmap_.Get());
             mapBitmap_->BeginDraw();
+            auto* const notes = std::exchange(g.notes, nullptr);  // the tree next to it says the same
             drawTreemap({0, 0, wanted.w, wanted.h});
+            g.notes = notes;
             if (FAILED(mapBitmap_->EndDraw())) mapBitmap_.Reset();
             g.setTarget(window);
         }

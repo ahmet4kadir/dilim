@@ -11,6 +11,7 @@ struct Settings {
     bool gentle = true;
     uint32_t unusedDays = 180;
     int width = 1240, height = 800;
+    std::vector<std::wstring> excluded;  // folders that are never suggested
 };
 
 class Store {

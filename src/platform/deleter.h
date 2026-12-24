@@ -1,4 +1,5 @@
-// The only code in the program that removes files.
+// The only code in the program that removes files of the user. (A move that
+// does not work out also removes its own unfinished copy, see mover.cpp.)
 #pragma once
 #include <functional>
 #include <optional>

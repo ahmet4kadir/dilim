@@ -84,6 +84,7 @@ void Gfx::circle(float x, float y, float r, Color c) { target_->FillEllipse({{x,
 
 void Gfx::text(std::wstring_view s, RectF r, Font f, Color c, Align a) {
     if (s.empty() || r.w <= 0) return;
+    if (notes && f != Font::Icon && f != Font::IconSmall) note(s, r);
     auto* format = formats_[int(f)].Get();
     format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -91,7 +92,10 @@ void Gfx::text(std::wstring_view s, RectF r, Font f, Color c, Align a) {
     target_->DrawText(s.data(), static_cast<UINT32>(s.size()), format, dilim::toD2D(r), brush(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 void Gfx::path(std::wstring_view s, RectF r, Font f, Color c) {
+    if (notes) note(s, r);  // the whole path, not the shortened one
+    auto* const paused = std::exchange(notes, nullptr);
     text(elidePath(s, [&](std::wstring_view x) { return measure(x, f) <= r.w; }), r, f, c);
+    notes = paused;
 }
 float Gfx::paragraph(std::wstring_view s, float x, float y, float width, Font f, Color c, bool draw) {
     auto* format = formats_[int(f)].Get();
@@ -103,6 +107,7 @@ float Gfx::paragraph(std::wstring_view s, float x, float y, float width, Font f,
     if (draw) target_->DrawTextLayout({x, y}, layout.Get(), brush(c));
     DWRITE_TEXT_METRICS m{};
     layout->GetMetrics(&m);
+    if (draw && notes) note(s, {x, y, width, m.height});
     return m.height;
 }
 void Gfx::logo(float x, float y, float size) {
@@ -132,7 +137,17 @@ float Gfx::measure(std::wstring_view s, Font f) {
     layout->GetMetrics(&m);
     return m.widthIncludingTrailingWhitespace;
 }
-void Gfx::pushClip(RectF r) { target_->PushAxisAlignedClip(dilim::toD2D(r), D2D1_ANTIALIAS_MODE_ALIASED); }
-void Gfx::popClip() { target_->PopAxisAlignedClip(); }
+void Gfx::note(std::wstring_view s, RectF r) {
+    for (const auto& c : clips_) r = intersect(r, c);
+    if (r.w > 0 && r.h > 0) notes->push_back({std::wstring(s), r});
+}
+void Gfx::pushClip(RectF r) {
+    clips_.push_back(r);
+    target_->PushAxisAlignedClip(dilim::toD2D(r), D2D1_ANTIALIAS_MODE_ALIASED);
+}
+void Gfx::popClip() {
+    clips_.pop_back();
+    target_->PopAxisAlignedClip();
+}
 
 }  // namespace dilim

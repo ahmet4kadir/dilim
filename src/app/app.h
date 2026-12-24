@@ -7,7 +7,7 @@
 
 namespace dilim {
 
-enum class Page : uint8_t { Overview, Explore, Files, Types, Cleanup, History, Memory, Drivers, Settings, Count };
+enum class Page : uint8_t { Overview, Explore, Files, Types, Cleanup, History, Health, Memory, Startup, Drivers, Settings, Count };
 
 struct MenuItem {
     std::wstring label;
@@ -21,6 +21,8 @@ struct Host {
     std::function<void()> settingsChanged;
     std::function<void()> restartElevated;
     std::function<std::wstring()> pickFolder;
+    std::function<std::wstring(const std::wstring& name)> saveFile;  // empty = cancelled
+    std::function<void(const std::wstring& drive)> diskCleanup;
     std::function<void(const std::wstring&)> copy, reveal, open;
     HWND window = nullptr;
 };
@@ -52,6 +54,8 @@ private:
     void history(RectF r);
     void memory(RectF r);
     void drivers(RectF r);
+    void health(RectF r);
+    void startup(RectF r);
     void settings(RectF r);
     // dialogs
     void confirmDialog();
@@ -59,6 +63,8 @@ private:
     void reportDialog();
     void busyDialog();
     void closeDialog();
+    void moveDialog();
+    void noticeDialog();
     RectF dialogFrame(float width, float height);
 
     // shared pieces
@@ -110,7 +116,7 @@ private:
         bool operator==(const MapKey&) const = default;
     } mapKey_;
 
-    ScrollState filesScroll_, typesScroll_, cleanupScroll_, historyScroll_, settingsScroll_, overviewScroll_, dialogScroll_, memoryScroll_, driversScroll_;
+    ScrollState filesScroll_, typesScroll_, cleanupScroll_, historyScroll_, settingsScroll_, overviewScroll_, dialogScroll_, memoryScroll_, driversScroll_, healthScroll_, startupScroll_;
     bool microsoftDrivers_ = false;
     Page shownPage_ = Page::Count;
     // history

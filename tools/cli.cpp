@@ -10,8 +10,10 @@
 #include "../src/core/text.h"
 #include "../src/platform/drivers.h"
 #include "../src/platform/environment.h"
+#include "../src/platform/health.h"
 #include "../src/platform/memory.h"
 #include "../src/platform/scanner.h"
+#include "../src/platform/startup.h"
 
 using namespace dilim;
 
@@ -114,6 +116,28 @@ static int printDrivers(bool online) {
     return 0;
 }
 
+static int printHealth() {
+    for (const auto& d : readDisks()) {
+        const auto v = judge(d);
+        constexpr const char* names[] = {"unknown", "good", "watch", "bad"};
+        printf("disk %u  %-6s %s  %s  %s\n", d.number, names[int(v.condition)], toWtf8(d.letters).c_str(), toWtf8(d.model).c_str(), toWtf8(formatSize(d.size)).c_str());
+        if (d.temperature) printf("  %d C", *d.temperature);
+        if (d.lifeUsed) printf("  life used %d%%", *d.lifeUsed);
+        if (d.hours) printf("  %llu h", *d.hours);
+        if (d.written) printf("  written %s", toWtf8(formatSize(*d.written)).c_str());
+        printf("  replaced %llu, pending %llu, lost %llu, data errors %llu\n", d.replaced, d.pending, d.lost, d.dataErrors);
+        for (const auto& r : v.reasons) printf("  %s\n", toWtf8(r.str()).c_str());
+    }
+    return 0;
+}
+static int printStartup() {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    constexpr const char* sources[] = {"user", "machine", "machine32", "folder", "common", "store"};
+    for (const auto& e : listStartup(startupPlaces()))
+        printf("%-3s  %-9s  %s  (%s)%s\n", e.enabled ? "on" : "off", sources[int(e.source)], toWtf8(e.name).c_str(), toWtf8(e.publisher).c_str(), e.missing ? "  ! missing" : "");
+    return 0;
+}
+
 int wmain(int argc, wchar_t** argv) {
     std::vector<std::wstring> roots;
     ScanOptions options;
@@ -126,6 +150,8 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--suggest") suggest = true;
         else if (a == L"--memory") return printMemory(false);
         else if (a == L"--free-memory") return printMemory(true);
+        else if (a == L"--health") return printHealth();
+        else if (a == L"--startup") return printStartup();
         else if (a == L"--drivers") return printDrivers(false);
         else if (a == L"--driver-updates") return printDrivers(true);
         else if (a == L"--verify" && i + 1 < argc) verify = _wtoi(argv[++i]);
@@ -133,7 +159,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a.starts_with(L"--")) return printf("unknown option\n"), 2;
         else roots.emplace_back(a);
     }
-    if (roots.empty()) return printf("usage: dilim-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n       dilim-cli --memory | --free-memory | --drivers | --driver-updates\n"), 2;
+    if (roots.empty()) return printf("usage: dilim-cli [--fast] [--no-mft] [--top N] [--verify N] [--suggest] C:\\ [D:\\ ...]\n       dilim-cli --health | --startup | --memory | --free-memory | --drivers | --driver-updates\n"), 2;
     exposeCloudPlaceholders();
     printMemory("start");
 

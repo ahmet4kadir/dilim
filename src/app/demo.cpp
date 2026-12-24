@@ -87,7 +87,8 @@ const std::wstring kSteam = L"Program Files (x86)\\Steam\\steamapps\\common\\";
 Builder diskC(uint32_t now) {
     Builder b{now, {}, {0x1234567}};
     b.many(L"Windows\\System32", L"component", L"dll", 220, 14 * GB, 30, 400);
-    b.many(L"Windows\\WinSxS", L"package", L"cab", 160, 9 * GB, 60, 500);
+    b.many(L"Windows\\WinSxS", L"package", L"cab", 160, 5 * GB, 60, 500);
+    b.many(L"Windows\\SoftwareDistribution\\Download", L"update", L"cab", 24, 4 * GB, 20, 60);
     b.file(L"pagefile.sys", 16 * GB, 0).flags = kSystem | kHidden;
     b.file(L"hiberfil.sys", 13 * GB, 0).flags = kSystem | kHidden;
     b.many(L"Program Files\\Photo Studio", L"module", L"dll", 60, 5 * GB, 90);
@@ -249,7 +250,7 @@ MemoryStatus memory() { return {32 * GB, 6 * GB + GB / 2, 31 * GB, 40 * GB}; }
 
 std::vector<AppMemory> apps() {
     const auto app = [](const wchar_t* name, double gigabytes, size_t processes, bool windows = false, bool window = true) {
-        return AppMemory{name, windows ? L"C:\\Windows\\System32\\" : L"C:\\Program Files\\", uint64_t(gigabytes * double(GB)), std::vector<uint32_t>(processes, 1), windows, window && !windows, !windows};
+        return AppMemory{name, (windows ? L"C:\\Windows\\System32\\" : L"C:\\Program Files\\") + std::wstring(name), uint64_t(gigabytes * double(GB)), std::vector<uint32_t>(processes, 1), windows, window && !windows, !windows};
     };
     return {app(L"Starfall Odyssey", 9.6, 1), app(L"Example Browser", 5.2, 34), app(L"Code Studio", 2.7, 18), app(L"Photo Workshop", 1.9, 3), app(L"Chat", 0.92, 6), app(L"Memory Compression", 0.71, 1, true),
             app(L"Music Player", 0.52, 5), app(L"Service Host", 0.48, 74, true), app(L"Windows Explorer", 0.31, 2, true), app(L"Desktop Window Manager", 0.24, 1, true), app(L"Cloud Sync", 0.19, 2, false, false),
@@ -264,6 +265,46 @@ std::vector<DriverInfo> drivers(uint32_t now) {
                         driver(L"Wi-Fi 6E Adapter", L"Net", L"Intel", L"23.40.0.4", 340), driver(L"Bluetooth Radio", L"Bluetooth", L"Intel", L"23.40.0.2", 352), driver(L"Gigabit Network Adapter", L"Net", L"Example Networks", L"10.68.815.2023", 610),
                         driver(L"Drawing Tablet", L"HIDClass", L"Example Pens", L"16.3.2.3", 1240), driver(L"Unknown USB device", L"USB", L"", L"", 0, 28), driver(L"NVMe Controller", L"SCSIAdapter", L"Microsoft", L"10.0.26100.1", 900)});
 }
+std::vector<DiskHealth> health() {
+    DiskHealth ssd;
+    ssd.model = L"Example NVMe SSD 500GB";
+    ssd.letters = L"C:";
+    ssd.size = 500'107'862'016;
+    ssd.nvme = ssd.readable = true;
+    ssd.temperature = 41;
+    ssd.lifeUsed = 12;
+    ssd.hours = 9140;
+    ssd.written = 38ull << 40;
+    DiskHealth disk;
+    disk.number = 1;
+    disk.model = L"Example Desktop HDD 1TB";
+    disk.letters = L"D:";
+    disk.size = 1'000'204'886'016;
+    disk.rotational = disk.readable = true;
+    disk.temperature = 36;
+    disk.hours = 31870;
+    disk.replaced = 16;
+    return {ssd, disk};
+}
+
+std::vector<StartupEntry> startup() {
+    const auto entry = [](const wchar_t* name, const wchar_t* publisher, const wchar_t* app, bool on, StartupSource source = StartupSource::User) {
+        StartupEntry e;
+        e.source = source;
+        e.name = e.key = name;
+        e.publisher = publisher;
+        e.path = std::wstring(L"C:\\Program Files\\") + app;
+        e.command = L"\"" + e.path + L"\" --background";
+        e.enabled = on;
+        return e;
+    };
+    auto old = entry(L"Old Printer Helper", L"", L"Old Printer Helper", true);
+    old.missing = true;
+    return {entry(L"Chat", L"Example Chat Ltd.", L"Chat", true), entry(L"Cloud Sync", L"Example Cloud", L"Cloud Sync", true), entry(L"Example Browser", L"Example Browser Project", L"Example Browser", true),
+            entry(L"Keyboard Lights", L"Example Devices", L"Keyboard Lights", true, StartupSource::Machine), entry(L"Music Player", L"Example Music", L"Music Player", true, StartupSource::Store), old,
+            entry(L"Game Launcher", L"Example Games", L"Game Launcher", false), entry(L"Updater", L"Example Audio Inc.", L"Updater", false, StartupSource::Machine32)};
+}
+
 std::vector<DriverUpdate> driverUpdates(uint32_t now) { return {{L"Intel - Net - 23.60.1.2", L"Intel", now - 40 * kDay}}; }
 
 }  // namespace dilim::demo

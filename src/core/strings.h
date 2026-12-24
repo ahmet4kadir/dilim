@@ -16,6 +16,8 @@ namespace dilim {
   X(NavHistory, L"History", L"Geçmiş") \
   X(NavMemory, L"Memory", L"Bellek") \
   X(NavDrivers, L"Drivers", L"Sürücüler") \
+  X(NavHealth, L"Disk health", L"Disk sağlığı") \
+  X(NavStartup, L"Startup", L"Başlangıç") \
   X(NavSettings, L"Settings", L"Ayarlar") \
   /* overview */ \
   X(ScanSelected, L"Scan selected", L"Seçilenleri tara") \
@@ -93,8 +95,9 @@ namespace dilim {
   X(GroupDownloads, L"Old downloads", L"Eski indirmeler") \
   X(GroupDuplicates, L"Duplicate files", L"Kopya dosyalar") \
   X(GroupDeveloper, L"Developer leftovers", L"Geliştirici artıkları") \
-  X(GroupUnused, L"Unused large files", L"Kullanılmayan büyük dosyalar") \
-  X(GroupGames, L"Unused games and apps", L"Kullanılmayan oyun ve programlar") \
+  X(GroupUnused, L"Unused large files", L"Kullanılmayan dosyalar") \
+  X(GroupGames, L"Unused games and apps", L"Kullanılmayan oyun/program") \
+  X(GroupWindows, L"Windows leftovers", L"Windows kalıntıları") \
   X(GroupBin, L"Recycle Bin", L"Geri Dönüşüm Kutusu") \
   X(RiskSafe, L"Safe", L"Güvenli") \
   X(RiskLow, L"Low risk", L"Düşük risk") \
@@ -137,6 +140,12 @@ namespace dilim {
   X(ReasonPortable, L"A folder with its own program, not registered in Windows, with no sign of use for {0} days. Saves or settings may be inside.", L"İçinde kendi programı olan, Windows'a kayıtlı olmayan ve {0} gündür kullanıldığına dair iz bulunmayan klasör. İçinde kayıt ya da ayar dosyaları olabilir.") \
   X(ReasonDuplicate, L"{0} identical copies. The one kept is {1}.", L"{0} birebir kopya. Kalacak olan: {1}.") \
   X(ReasonBin, L"{0} items you already deleted on {1}. Emptying is permanent.", L"{1} üzerinde daha önce sildiğin {0} öğe. Boşaltınca geri alınamaz.") \
+  X(ReasonWindowsOld, L"The previous Windows version. Without it you cannot go back to it.", L"Önceki Windows sürümü. Silinirse o sürüme geri dönemezsin.") \
+  X(ReasonWindowsSetup, L"Left over from a Windows upgrade.", L"Bir Windows yükseltmesinden kalmış.") \
+  X(ReasonWindowsUpdate, L"Downloaded updates. Windows downloads again what it still needs.", L"İndirilmiş güncellemeler. Windows gerekenleri yeniden indirir.") \
+  X(ReasonWindowsDump, L"Memory contents saved after a blue screen. Only useful while investigating the crash.", L"Mavi ekrandan sonra kaydedilen bellek içeriği. Yalnızca çökme incelenirken işe yarar.") \
+  X(NoteWindows, L"Dilim does not touch it. Windows' own Disk Cleanup removes it safely.", L"Dilim buna dokunmaz. Windows'un kendi Disk Temizleme aracı güvenle siler.") \
+  X(ActionWindowsCleanup, L"Open Disk Cleanup", L"Disk Temizleme'yi aç") \
   X(NoteCloud, L"In OneDrive: deleting it here also deletes it from the cloud and your other devices.", L"OneDrive içinde: buradan silersen buluttan ve diğer cihazlarından da silinir.") \
   X(NoteWhole, L"Removed through its own uninstaller, not by deleting files.", L"Dosya silerek değil, kendi kaldırma aracıyla kaldırılır.") \
   /* evidence */ \
@@ -165,7 +174,7 @@ namespace dilim {
   X(ResultMoved, L"{0} items moved to the Recycle Bin ({1}).", L"{0} öğe Geri Dönüşüm Kutusu'na taşındı ({1}).") \
   X(ResultDeleted, L"{0} items deleted ({1}).", L"{0} öğe silindi ({1}).") \
   X(ResultSkipped, L"{0} items were left alone:", L"{0} öğeye dokunulmadı:") \
-  X(ResultSimulated, L"Demo mode: nothing was really deleted.", L"Demo modu: gerçekte hiçbir şey silinmedi.") \
+  X(ResultSimulated, L"Demo mode: nothing was really changed.", L"Demo modu: gerçekte hiçbir şey değişmedi.") \
   /* why something was not deleted */ \
   X(WhyProtected, L"protected system location", L"korunan sistem konumu") \
   X(WhyContainer, L"one of your main folders", L"ana klasörlerinden biri") \
@@ -177,6 +186,92 @@ namespace dilim {
   X(WhyNoBin, L"does not fit in the Recycle Bin", L"Geri Dönüşüm Kutusu'na sığmıyor") \
   X(WhyInUse, L"in use or no permission", L"kullanımda ya da izin yok") \
   X(WhyLastCopy, L"no unchanged copy would remain", L"değişmemiş bir kopya kalmazdı") \
+  X(WhyExcluded, L"on your list of excluded folders", L"hariç tuttuğun klasörler arasında") \
+  X(WhyOneDrive, L"in OneDrive, and moving it would remove it from the cloud", L"OneDrive içinde; taşınırsa buluttan silinirdi") \
+  X(WhySteam, L"a Steam game, which Steam moves itself", L"Steam oyunu; bunu Steam kendisi taşır") \
+  X(WhyExists, L"something with this name is already at the target", L"hedefte bu adda bir şey zaten var") \
+  X(WhyNoSpace, L"not enough free space at the target", L"hedefte yeterli boş yer yok") \
+  X(WhyNotNtfs, L"the target disk is not formatted with NTFS", L"hedef disk NTFS biçiminde değil") \
+  X(WhyHasLinks, L"contains links to other places", L"içinde başka yerlere bağlantılar var") \
+  X(WhyCloud, L"contains files that exist only in the cloud", L"içinde yalnızca bulutta duran dosyalar var") \
+  X(WhyCopyFailed, L"the copy failed or was not identical", L"kopyalama başarısız oldu ya da birebir aynı çıkmadı") \
+  X(WhyCancelled, L"cancelled", L"iptal edildi") \
+  /* moving */ \
+  X(MenuMove, L"Move to another disk\x2026", L"Başka diske taşı\x2026") \
+  X(MoveSelected, L"Move to another disk\x2026", L"Başka diske taşı\x2026") \
+  X(MoveInSteam, L"Move\x2026", L"Taşı\x2026") \
+  X(MoveTitle, L"Move to another disk?", L"Başka diske taşınsın mı?") \
+  X(MoveBody, L"{0} items, {1}. Each one is copied and compared byte by byte with the original. Only then is the original removed.", L"{0} öğe, {1}. Her biri kopyalanır ve aslıyla bayt bayt karşılaştırılır. Asıl dosya ancak bundan sonra kaldırılır.") \
+  X(MoveTarget, L"Target", L"Hedef") \
+  X(MoveTargetFree, L"{0} free", L"{0} boş") \
+  X(MoveTooLarge, L"Not enough: {0} needed, {1} free", L"Yetmiyor: {0} gerekli, {1} boş") \
+  X(MoveOtherFolder, L"Choose a folder\x2026", L"Klasör seç\x2026") \
+  X(MoveNoTarget, L"No other NTFS disk was found.", L"Başka bir NTFS disk bulunamadı.") \
+  X(MovePermanent, L"Remove the originals right away instead of using the Recycle Bin", L"Asılları Geri Dönüşüm Kutusu yerine hemen kaldır") \
+  X(MoveBinHint, L"The originals go to the Recycle Bin, so the space becomes free once you empty it.", L"Asıllar Geri Dönüşüm Kutusu'na gider; yer, kutuyu boşaltınca açılır.") \
+  X(MoveBinTooSmall, L"Too large for the Recycle Bin of this disk. Moving works only with the option above.", L"Bu diskin Geri Dönüşüm Kutusu'na sığmaz. Yalnızca yukarıdaki seçenekle taşınabilir.") \
+  X(MoveLink, L"Leave a link at the old place, so programs and shortcuts still find the folders", L"Eski yerde bağlantı bırak; programlar ve kısayollar klasörleri bulmaya devam etsin") \
+  X(MoveStart, L"Move", L"Taşı") \
+  X(MoveCopying, L"Copying\x2026", L"Kopyalanıyor\x2026") \
+  X(MoveComparing, L"Comparing with the original\x2026", L"Aslıyla karşılaştırılıyor\x2026") \
+  X(MoveFinishing, L"Finishing\x2026", L"Tamamlanıyor\x2026") \
+  X(ResultRelocated, L"{0} items moved to the other disk ({1}).", L"{0} öğe diğer diske taşındı ({1}).") \
+  X(ResultLeftover, L"Moved, but part of the original is still here. You can delete it.", L"Taşındı, ama aslının bir kısmı hâlâ burada. Silebilirsin.") \
+  /* exporting */ \
+  X(ExportCsv, L"Save as CSV\x2026", L"CSV olarak kaydet\x2026") \
+  X(MenuExportFolders, L"Save folder sizes as CSV\x2026", L"Klasör boyutlarını CSV olarak kaydet\x2026") \
+  X(ExportDone, L"{0} rows saved to {1}", L"{0} satır kaydedildi: {1}") \
+  X(ExportFailed, L"The file could not be written: {0}", L"Dosya yazılamadı: {0}") \
+  X(CsvPath, L"Path", L"Yol") \
+  X(CsvOnDisk, L"On disk (bytes)", L"Diskte (bayt)") \
+  X(CsvSize, L"File size (bytes)", L"Dosya boyutu (bayt)") \
+  /* disk health */ \
+  X(HealthHint, L"This is what the disks report about themselves. A disk can also fail without warning, so a good report does not replace a backup.", L"Bunlar disklerin kendi hakkında bildirdikleri. Bir disk uyarı vermeden de bozulabilir; iyi rapor yedeğin yerini tutmaz.") \
+  X(HealthLoading, L"Asking the disks\x2026", L"Disklere soruluyor\x2026") \
+  X(HealthGood, L"No problems reported", L"Bildirilen sorun yok") \
+  X(HealthWatch, L"Works, but make sure you have a backup", L"Çalışıyor, ama yedeğin olduğundan emin ol") \
+  X(HealthBad, L"May fail soon. Back up your files now", L"Yakında bozulabilir. Dosyalarını şimdi yedekle") \
+  X(HealthUnknown, L"Does not report its condition. This is common with USB adapters.", L"Durumunu bildirmiyor. USB adaptörlerinde sık görülür.") \
+  X(HealthFailing, L"The disk itself warns that it is failing.", L"Disk, bozulmakta olduğunu kendisi bildiriyor.") \
+  X(HealthUnreadable, L"{0} places could not be read reliably.", L"{0} yer güvenilir biçimde okunamadı.") \
+  X(HealthReplaced, L"{0} worn-out places were replaced by spare ones.", L"{0} bozuk yer yedekleriyle değiştirilmiş.") \
+  X(HealthDataErrors, L"{0} reads or writes failed so far.", L"Bugüne dek {0} okuma ya da yazma başarısız olmuş.") \
+  X(HealthWorn, L"{0}% of the rated lifetime is used up.", L"Öngörülen ömrün %{0} kadarı kullanılmış.") \
+  X(HealthHot, L"Running hot at {0} °C.", L"{0} °C ile fazla sıcak çalışıyor.") \
+  X(FactTemperature, L"Temperature", L"Sıcaklık") \
+  X(FactLife, L"Lifetime used", L"Kullanılan ömür") \
+  X(FactHours, L"Powered on", L"Açık kaldığı süre") \
+  X(FactWritten, L"Written so far", L"Bugüne dek yazılan") \
+  X(FactReplaced, L"Replaced sectors", L"Değiştirilen sektör") \
+  X(FactErrors, L"Data errors", L"Veri hatası") \
+  X(HoursN, L"{0} hours", L"{0} saat") \
+  X(DiskSsd, L"SSD", L"SSD") \
+  X(DiskHdd, L"Hard disk", L"Sabit disk") \
+  X(Refresh, L"Refresh", L"Yenile") \
+  /* startup programs */ \
+  X(StartupSummary, L"{0} programs start with Windows, {1} are turned off", L"Windows ile {0} program başlıyor, {1} tanesi kapalı") \
+  X(StartupMemory, L"The ones that are on use {0} of memory right now.", L"Açık olanlar şu an {0} bellek kullanıyor.") \
+  X(StartupHint, L"Turning one off only stops it from starting by itself. It stays installed, and you can turn it on again here. Keep security, sound and touchpad programs on.", L"Kapatmak yalnızca kendiliğinden başlamasını önler. Program kurulu kalır, buradan yeniden açabilirsin. Güvenlik, ses ve dokunmatik yüzey programlarını açık bırak.") \
+  X(StartupLoading, L"Reading the list of startup programs\x2026", L"Başlangıç programları okunuyor\x2026") \
+  X(StartupNone, L"Nothing starts with Windows.", L"Windows ile başlayan bir şey yok.") \
+  X(StartupFailed, L"{0} could not be changed.", L"{0} değiştirilemedi.") \
+  X(StartupNeedsAdmin, L"Set for all users. Restart as administrator to change it.", L"Tüm kullanıcılar için ayarlı. Değiştirmek için yönetici olarak yeniden başlat.") \
+  X(StartupPolicy, L"Set by your organization.", L"Kuruluşun tarafından belirlenmiş.") \
+  X(StartupMissing, L"program no longer exists", L"program artık yok") \
+  X(StartupOpenSettings, L"Windows settings", L"Windows ayarları") \
+  X(TurnOff, L"Turn off", L"Kapat") \
+  X(TurnOn, L"Turn on", L"Aç") \
+  X(ColPublisher, L"Publisher", L"Yayımcı") \
+  X(ColState, L"State", L"Durum") \
+  X(StateOn, L"On", L"Açık") \
+  X(StateOff, L"Off", L"Kapalı") \
+  /* exclusions */ \
+  X(MenuExclude, L"Never suggest this", L"Bunu bir daha önerme") \
+  X(SetExcluded, L"Excluded folders", L"Hariç tutulan klasörler") \
+  X(ExcludedHint, L"Still counted in sizes, but never suggested, deleted or moved.", L"Boyutlarda sayılır, ama önerilmez, silinmez ve taşınmaz.") \
+  X(ExcludedNone, L"None. Right-click a suggestion or a folder to add it.", L"Yok. Eklemek için bir öneriye ya da klasöre sağ tıkla.") \
+  X(AddFolder, L"Add a folder\x2026", L"Klasör ekle\x2026") \
+  X(Remove, L"Remove", L"Kaldır") \
   /* history */ \
   X(HistoryHint, L"Every scan is remembered, on this PC only. Compare two of them to see what grew.", L"Her tarama yalnızca bu bilgisayarda saklanır. İkisini karşılaştırıp neyin büyüdüğünü gör.") \
   X(HistoryNeedTwo, L"Scan this disk at least twice to see what changed.", L"Neyin değiştiğini görmek için bu diski en az iki kez tara.") \
