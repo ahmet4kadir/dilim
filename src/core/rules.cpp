@@ -9,7 +9,7 @@
 namespace dilim {
 
 S groupName(Group g) {
-    constexpr S n[] = {S::GroupTemp, S::GroupCache, S::GroupDownloads, S::GroupDuplicates, S::GroupDeveloper, S::GroupUnused, S::GroupGames, S::GroupWindows, S::GroupBin};
+    constexpr S n[] = {S::GroupTemp, S::GroupCache, S::GroupDownloads, S::GroupDuplicates, S::GroupDeveloper, S::GroupUnused, S::GroupGames, S::GroupWindows, S::GroupBin, S::GroupAi};
     return n[int(g)];
 }
 S riskName(Risk r) {
@@ -713,6 +713,45 @@ Suggestion duplicateSuggestion(const RuleInput& in, std::vector<NodeRef> same) {
         s.bytes += t.node(same[i].node).alloc;
     }
     return s;
+}
+
+S whyNotProposable(const Protection& protection, const std::vector<InstalledApp>& apps, std::wstring_view path) {
+    if (const S why = protection.check(path); why != S::Count) return why;
+    for (const auto& a : apps)
+        if (!a.path.empty() && (isSameOrUnder(path, a.path) || isSameOrUnder(a.path, path))) return S::WhyInstalled;
+    return S::Count;
+}
+
+std::vector<Suggestion> fromProposals(const RuleInput& in, const std::vector<Proposal>& proposals) {
+    std::vector<Suggestion> out;
+    std::vector<int> alive(in.forest.size(), -1);  // looked up only when needed
+    for (const auto& p : proposals) {
+        if (whyNotProposable(*in.protection, in.apps, p.path) != S::Count) continue;
+        for (size_t i = 0; i < in.forest.size(); ++i) {
+            const FileTree& t = *in.forest[i];
+            if (!isSameOrUnder(p.path, t.rootPath())) continue;
+            const NodeId id = t.find(p.path);
+            if (id == kNoNode || (t.node(id).flags & kLink)) continue;
+            Suggestion s;
+            s.group = Group::Ai;
+            // The assistant saw names and dates, not the contents.
+            s.risk = Risk::High;
+            s.title = t.name(id);
+            s.location = t.path(id);
+            s.items = {{uint16_t(i), id}};
+            s.bytes = t.node(id).alloc;
+            s.reason = {S::ReasonAi, {p.reason}};
+            if (in.protection->inOneDrive(s.location)) s.note = {S::NoteCloud, {}};
+            if (!t.isDir(id)) {
+                if (alive[i] < 0) alive[i] = accessDatesLookAlive(t, in.now);
+                s.usage = fileUsage(t, id, alive[i] > 0, in.usage, in.now);
+            }
+            out.push_back(std::move(s));
+            break;
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.bytes > b.bytes; });
+    return out;
 }
 
 Plan planItems(const Forest& forest, const std::vector<const Suggestion*>& chosen) {

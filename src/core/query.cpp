@@ -36,42 +36,57 @@ static std::string extensionKey(std::string_view name) {
     return e;
 }
 
-QueryResult query(const Forest& forest, const Filter& f, size_t limit, const std::atomic<bool>* cancel) {
+Matcher::Matcher(const Filter& f) : f_(f), needle_(foldSearch(f.text)), pattern_(needle_.find_first_of(L"*?") != std::wstring::npos) {}
+
+bool Matcher::operator()(const FileTree& tree, NodeId i) const {
+    const Node& n = tree.node(i);
+    if (n.flags & (kDir | kLink | kHardLinkDup | kDeleted)) return false;
+    if (f_.category >= 0 && int(n.category) != f_.category) return false;
+    if (n.alloc < f_.minBytes) return false;
+    if (f_.modifiedBefore && n.mtime >= f_.modifiedBefore) return false;
+    if (!f_.extension.empty() && extensionKey(tree.rawName(i)) != f_.extension) return false;
+    if (needle_.empty()) return true;
+    name_.clear();
+    appendWide(name_, tree.rawName(i));
+    for (auto& c : name_) c = foldSearchChar(c);
+    return pattern_ ? matchPattern(name_, needle_) : name_.find(needle_) != std::wstring::npos;
+}
+
+QueryResult query(const Forest& forest, const Filter& f, size_t limit, const std::atomic<bool>* cancel, bool folders) {
     QueryResult r;
-    const std::wstring needle = foldSearch(f.text);
-    const bool pattern = needle.find_first_of(L"*?") != std::wstring::npos;
+    r.filter = f;
+    const Matcher matches(f);
+    folders = folders && f.narrows();
+    if (folders) r.folders.resize(forest.size());
     using Item = std::pair<uint64_t, NodeRef>;
     const auto greater = [](const Item& a, const Item& b) { return a.first > b.first; };
     std::vector<Item> heap;  // min-heap of the largest matches
-    std::wstring name;
     for (size_t t = 0; t < forest.size(); ++t) {
         if (f.tree >= 0 && size_t(f.tree) != t) continue;
+        if (f.under.node != kNoNode && f.under.tree != t) continue;
         const FileTree& tree = *forest[t];
-        std::vector<bool> goneDirs;  // folders deleted since the scan take their contents with them
+        FolderTotals* totals = folders ? &r.folders[t] : nullptr;
+        if (totals) totals->bytes.resize(tree.dirCount()), totals->count.resize(tree.dirCount());
+        // Folders whose files do not count: deleted since the scan, or outside
+        // `under`. A folder always comes after its parent.
+        std::vector<bool> skipped;
+        const auto skip = [&](NodeId dir) {
+            if (skipped.size() <= dir) skipped.resize(size_t(dir) + 1);
+            skipped[dir] = true;
+        };
+        if (f.under.node != kNoNode && f.under.node != 0) skip(0);
         for (NodeId i = 1; i < tree.count(); ++i) {
             if ((i & 0xFFFF) == 0 && cancel && *cancel) return r;
             const Node& n = tree.node(i);
+            const bool out = n.parent < skipped.size() && skipped[n.parent];
             if (n.flags & kDir) {
-                if ((n.flags & kDeleted) || (n.parent < goneDirs.size() && goneDirs[n.parent])) {
-                    if (goneDirs.size() <= i) goneDirs.resize(size_t(i) + 1);
-                    goneDirs[i] = true;
-                }
+                if ((n.flags & kDeleted) || (out && i != f.under.node)) skip(i);
                 continue;
             }
-            if (n.flags & (kLink | kHardLinkDup | kDeleted)) continue;
-            if (f.category >= 0 && int(n.category) != f.category) continue;
-            if (n.alloc < f.minBytes) continue;
-            if (f.modifiedBefore && n.mtime >= f.modifiedBefore) continue;
-            if (n.parent < goneDirs.size() && goneDirs[n.parent]) continue;
-            if (!f.extension.empty() && extensionKey(tree.rawName(i)) != f.extension) continue;
-            if (!needle.empty()) {
-                name.clear();
-                appendWide(name, tree.rawName(i));
-                for (auto& c : name) c = foldSearchChar(c);
-                if (pattern ? !matchPattern(name, needle) : name.find(needle) == std::wstring::npos) continue;
-            }
+            if (out || !matches(tree, i)) continue;
             ++r.count;
             r.bytes += n.alloc;
+            if (totals) totals->bytes[tree.dirIndex(n.parent)] += n.alloc, ++totals->count[tree.dirIndex(n.parent)];
             const Item item{n.alloc, {uint16_t(t), i}};
             if (heap.size() < limit) {
                 heap.push_back(item);
@@ -82,11 +97,37 @@ QueryResult query(const Forest& forest, const Filter& f, size_t limit, const std
                 std::push_heap(heap.begin(), heap.end(), greater);
             }
         }
+        if (totals)
+            for (NodeId i = NodeId(tree.count()); i-- > 1;)
+                if (tree.isDir(i)) {
+                    const uint32_t from = tree.dirIndex(i), to = tree.dirIndex(tree.node(i).parent);
+                    totals->bytes[to] += totals->bytes[from];
+                    totals->count[to] += totals->count[from];
+                }
     }
     std::sort_heap(heap.begin(), heap.end(), greater);
     r.top.reserve(heap.size());
     for (const auto& h : heap) r.top.push_back(h.second);
     return r;
+}
+
+std::vector<NodeId> browse(const Forest& forest, const QueryResult& result, NodeRef folder) {
+    const FileTree& tree = *forest[folder.tree];
+    const bool narrow = result.filter.narrows();
+    const FolderTotals* totals = narrow && folder.tree < result.folders.size() ? &result.folders[folder.tree] : nullptr;
+    const Matcher matches(result.filter);
+    const auto bytes = [&](NodeId id) { return totals && tree.isDir(id) ? totals->bytes[tree.dirIndex(id)] : uint64_t(tree.node(id).alloc); };
+    std::vector<NodeId> out;
+    if (narrow && (!totals || totals->count.empty())) return out;
+    tree.forChildren(folder.node, [&](NodeId c) {
+        if (!narrow || (tree.isDir(c) ? totals->count[tree.dirIndex(c)] != 0 : matches(tree, c))) out.push_back(c);
+    });
+    std::sort(out.begin(), out.end(), [&](NodeId a, NodeId b) {
+        if (tree.isDir(a) != tree.isDir(b)) return tree.isDir(a);
+        const uint64_t x = bytes(a), y = bytes(b);
+        return x != y ? x > y : a < b;
+    });
+    return out;
 }
 
 TypeSummary summarizeTypes(const Forest& forest, size_t maxExtensions) {

@@ -13,6 +13,7 @@
 #include "../core/rules.h"
 #include "../platform/deleter.h"
 #include "../platform/drivers.h"
+#include "../platform/environment.h"
 #include "../platform/duplicates.h"
 #include "../platform/export.h"
 #include "../platform/health.h"
@@ -23,14 +24,6 @@
 #include "../platform/store.h"
 
 namespace dilim {
-
-struct Environment {
-    Protection protection;
-    UsageIndex usage;
-    std::vector<InstalledApp> apps;
-    std::vector<BinInfo> bins;
-    uint32_t now = 0;
-};
 
 struct Disk {
     uint32_t id = 0;
@@ -111,10 +104,14 @@ public:
     uint64_t groupBytes(Group g) const;
     uint64_t bytesUpTo(Risk worst) const;
     std::vector<const Suggestion*> selection() const;
+    // Proposals of an AI assistant; the window looks again when it is activated.
+    void refreshProposals();
+    void dismissProposal(const std::wstring& path);  // empty = all
 
     Filter filter;
     QueryResult files;
     bool querying = false;
+    uint32_t queryNumber = 0;  // changes with every new result
     void runQuery();
 
     std::shared_ptr<DuplicateProgress> duplicateSearch;  // set while running
@@ -192,6 +189,7 @@ private:
     void post(std::function<void()> f);
     void start(std::function<void()> work);
     void rebuild();
+    void replaceGroup(Group g, std::vector<Suggestion> with);
     void saveCsv(std::function<std::vector<NodeRef>(const Forest&)> pick, const std::wstring& file);
     void analyze();
     Trees trees() const;
@@ -207,6 +205,8 @@ private:
     std::list<Job> jobs_;
     std::shared_ptr<std::atomic<bool>> stopAnalysis_, stopQuery_;
     std::shared_ptr<const Environment> environment_;
+    uint64_t proposalsStamp_ = 0;
+    std::vector<Proposal> demoProposals_;
     std::wstring sandbox_;  // development: deletions outside are refused
     uint32_t nextId_ = 1;
     std::map<std::wstring, Snapshot> demoSnapshots_;
@@ -217,13 +217,14 @@ private:
 // Invented disks for screenshots and for trying the program safely.
 namespace demo {
 std::vector<Volume> volumes();
-std::shared_ptr<FileTree> disk(const std::wstring& root, uint32_t now);
+std::unique_ptr<FileTree> disk(const std::wstring& root, uint32_t now);
 Environment environment(uint32_t now);
 std::vector<Snapshot> history(uint32_t now);
 MemoryStatus memory();
 std::vector<AppMemory> apps();
 std::vector<DriverInfo> drivers(uint32_t now);
 std::vector<DiskHealth> health();
+std::vector<Proposal> proposals();
 std::vector<StartupEntry> startup();
 std::vector<DriverUpdate> driverUpdates(uint32_t now);
 }  // namespace demo

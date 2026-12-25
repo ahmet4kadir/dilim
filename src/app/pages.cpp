@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../core/json.h"
 #include "../core/text.h"
 #include "app.h"
 
@@ -9,7 +10,7 @@ namespace dilim {
 
 namespace {
 wchar_t groupIcon(Group gr) {
-    constexpr wchar_t n[] = {icon::Clock, icon::Stack, icon::Download, icon::Copy, icon::Code, icon::Large, icon::Game, icon::Update, icon::Bin};
+    constexpr wchar_t n[] = {icon::Clock, icon::Stack, icon::Download, icon::Copy, icon::Code, icon::Large, icon::Game, icon::Update, icon::Bin, icon::Robot};
     return n[int(gr)];
 }
 Color riskColor(const Theme& t, Risk r) {
@@ -110,7 +111,7 @@ void App::overview(RectF r) {
 
     if (!session.ready.empty()) {
         const float half = (r.w - 16) * 0.55f;
-        const RectF left{r.x, y, half, 372}, right{r.x + half + 16, y, r.w - half - 16, 372};
+        const RectF left{r.x, y, half, 398}, right{r.x + half + 16, y, r.w - half - 16, 398};
         ui.card(left);
         ui.card(right);
         // What fills the disks: one stacked bar and its table.
@@ -231,15 +232,43 @@ void App::files(RectF r) {
 
     const auto& q = session.files;
     std::wstring summary = trf(S::MatchSummary, {formatCount(q.count), formatSize(q.bytes)});
-    if (q.count > q.top.size()) summary += L"  \x00B7  " + trf(S::ShowingTop, {formatCount(q.top.size())});
-    g.text(session.querying ? L"\x2026" : summary, {r.x, y - 4, r.w, 22}, Font::Small, ui.theme->dim);
+    if (session.settings.filesAsList && q.count > q.top.size()) summary += L"  \x00B7  " + trf(S::ShowingTop, {formatCount(q.top.size())});
+    g.text(session.querying ? L"\x2026" : summary, {r.x, y - 4, r.w - 280, 22}, Font::Small, ui.theme->dim);
     if (host.saveFile) {
         const float w = ui.buttonWidth(tr(S::ExportCsv), true);
         if (ui.button(idOf("csv"), {r.x + r.w - w, 18, w, 34}, tr(S::ExportCsv), ButtonKind::Normal, icon::Save, !session.querying && q.count && !session.demo))
             ui.defer([this] { session.exportFiles(host.saveFile(L"files.csv")); });
     }
-    y += 22;
+    {
+        bool& flat = session.settings.filesAsList;
+        const float lw = g.measure(tr(S::FilesAsList), Font::Strong) + 28, fw = g.measure(tr(S::FilesAsFolders), Font::Strong) + 28;
+        int picked = -1;
+        if (ui.radio(idOf("asfolders"), {r.x + r.w - lw - fw - 6, y - 8, fw, 30}, tr(S::FilesAsFolders), !flat)) picked = 0;
+        if (ui.radio(idOf("aslist"), {r.x + r.w - lw, y - 8, lw, 30}, tr(S::FilesAsList), flat)) picked = 1;
+        if (picked >= 0) {
+            flat = picked == 1;
+            if (host.settingsChanged) ui.defer(host.settingsChanged);
+        }
+    }
+    y += 30;
     const RectF c{r.x, y, r.w, r.h - y - 20};
+    if (!session.settings.filesAsList && !q.top.empty()) {
+        auto& v = filesTree_;
+        if (filesTreeFilter_ != q.filter || v.expanded.empty()) {
+            // A new search: open the disks, and with few results the way to each one.
+            filesTreeFilter_ = q.filter;
+            v.expanded.clear();
+            v.scroll = {};
+            v.selected = {};
+            for (uint16_t i = 0; i < session.ready.size(); ++i) v.expanded.insert(key({i, 0}));
+            if (q.filter.narrows() && q.count <= 200)
+                for (const auto& f2 : q.top)
+                    for (NodeId p = session.tree(f2).node(f2.node).parent; p != kNoNode; p = session.tree(f2).node(p).parent) v.expanded.insert(key({f2.tree, p}));
+            v.dirty = true;
+        }
+        if (filesTreeQuery_ != session.queryNumber) filesTreeQuery_ = session.queryNumber, v.dirty = true;
+        return treePane(c, idOf("filestree"), v);
+    }
     ui.card(c);
     if (!session.querying && q.top.empty()) return empty(c, tr(S::NoMatches));
     table(
@@ -339,7 +368,8 @@ void App::cleanup(RectF r) {
     // Groups on the left.
     const float side = 252;
     for (int i = 0; i < kGroupCount; ++i) {
-        const Group gr = Group(i);
+        const Group gr = Group(i);  // the last one only appears when an assistant said something
+        if (gr == Group::Ai && !session.groupBytes(gr) && group != gr) continue;
         const RectF b{r.x, y + float(i) * 47, side, 44};
         const bool on = group == gr;
         if (on) g.fill(b, ui.theme->surface, 6), g.stroke(b, ui.theme->border, 6);
@@ -363,16 +393,22 @@ void App::cleanup(RectF r) {
         if (all[i].group == *group) list.push_back(i);
 
     RectF body = main;
-    if (*group == Group::Duplicates) {
-        const RectF c{main.x, main.y, main.w, 62};
+    // A card above the list: what this group is, with one button.
+    const auto intro = [&](const std::wstring& text, Id id, std::wstring_view label, ButtonKind kind) {
+        const float w = ui.buttonWidth(label), textW = main.w - w - 60;
+        const float h = std::max(62.f, g.paragraph(text, 0, 0, textW, Font::Body, ui.theme->text, false) + 26);
+        const RectF c{main.x, main.y, main.w, h};
         ui.card(c);
+        g.paragraph(text, c.x + 18, c.y + 13, textW, Font::Body, ui.theme->text);
+        body = {main.x, main.y + h + 12, main.w, main.h - h - 12};
+        return ui.button(id, {c.x + c.w - w - 14, c.y + 14, w, 34}, label, kind);
+    };
+    if (*group == Group::Duplicates) {
         const bool running = session.duplicateSearch != nullptr;
-        const auto label = tr(running ? S::Cancel : S::FindDuplicates);
-        const float w = ui.buttonWidth(label);
-        g.paragraph(running ? trf(S::DuplicatesProgress, {formatSize(session.duplicateSearch->bytesRead)}) : std::wstring(tr(S::DuplicatesHint)), c.x + 18, c.y + 13, c.w - w - 60, Font::Body, ui.theme->text);
-        if (ui.button(idOf("dup"), {c.x + c.w - w - 14, c.y + 14, w, 34}, label, running ? ButtonKind::Normal : ButtonKind::Primary)) running ? session.cancelDuplicates() : session.findDuplicates();
-        body = {main.x, main.y + 74, main.w, main.h - 74};
+        if (intro(running ? trf(S::DuplicatesProgress, {formatSize(session.duplicateSearch->bytesRead)}) : std::wstring(tr(S::DuplicatesHint)), idOf("dup"), tr(running ? S::Cancel : S::FindDuplicates), running ? ButtonKind::Normal : ButtonKind::Primary))
+            running ? session.cancelDuplicates() : session.findDuplicates();
     }
+    if (*group == Group::Ai && !list.empty() && intro(std::wstring(tr(S::AiHint)), idOf("aiclear"), tr(S::AiClear), ButtonKind::Normal)) ui.defer([this] { session.dismissProposal({}); });
 
     constexpr float kRow = 108;
     if (list.empty()) {
@@ -413,12 +449,15 @@ void App::cleanup(RectF r) {
                 }
             }
             g.text(formatSize(s.bytes), {c.x + c.w - 134, c.y + 8, 120, 30}, Font::Title, ui.theme->text, Align::Right);
-            const float w = c.w - 48 - 150;
-            g.text(s.title, {c.x + 46, c.y + 9, w * 0.6f, 24}, Font::Strong, ui.theme->text);
-            const float titleW = std::min(w * 0.6f, g.measure(s.title, Font::Strong));
+            // The title gives way, so that its badges never reach the size.
+            const bool rated = s.usage.evidence != S::Count && s.group != Group::Temp;
+            const float badges = g.measure(tr(riskName(s.risk)), Font::Small) + 28 + (rated ? g.measure(tr(confidenceName(s.usage.confidence)), Font::Small) + 34 : 0);
+            const float room = c.w - 46 - 24 - badges - g.measure(formatSize(s.bytes), Font::Title) - 16;
+            const float titleW = std::min(std::max(room, 40.f), g.measure(s.title, Font::Strong) + 1);
+            g.text(s.title, {c.x + 46, c.y + 9, titleW, 24}, Font::Strong, ui.theme->text);
             float cx = c.x + 46 + titleW + 12;
             ui.chip(cx, c.y + 10, tr(riskName(s.risk)), riskColor(*ui.theme, s.risk));
-            if (s.usage.evidence != S::Count && s.group != Group::Temp) {
+            if (rated) {
                 const RectF chip{cx, c.y + 10, g.measure(tr(confidenceName(s.usage.confidence)), Font::Small) + 28, 22};
                 constexpr float fill[] = {0.35f, 0.65f, 1.f};
                 ui.chip(cx, c.y + 10, tr(confidenceName(s.usage.confidence)), ui.theme->dim.with(fill[int(s.usage.confidence)]));
@@ -458,6 +497,7 @@ void App::cleanup(RectF r) {
                 m.push_back({L"", {}, true, false, true});
                 if (s.action == Action::Recycle)
                     m.push_back({tr(S::MenuMove), [this, refs = s.items] { session.askMove(refs); }, session.canDelete() && std::any_of(s.items.begin(), s.items.end(), [&](const auto& x) { return session.whyNotMovable(x) == S::Count; })});
+                if (s.group == Group::Ai) m.push_back({tr(S::AiDismiss), [this, where = s.location] { session.dismissProposal(where); }});
                 m.push_back({tr(S::MenuExclude), [this, where = s.location] { session.exclude(where); }});
                 openMenu({ui.in.x, ui.in.y, 0, 0}, std::move(m));
             }
@@ -482,7 +522,7 @@ void App::cleanup(RectF r) {
             session.askDelete(chosen);
         }
         // Moving suits files worth keeping, not caches and leftovers.
-        const bool keepers = std::all_of(chosen.begin(), chosen.end(), [](const auto* s) { return s->group == Group::Unused || s->group == Group::Downloads || s->group == Group::Games; });
+        const bool keepers = std::all_of(chosen.begin(), chosen.end(), [](const auto* s) { return s->group == Group::Unused || s->group == Group::Downloads || s->group == Group::Games || s->group == Group::Ai; });
         const auto move = tr(S::MoveSelected);
         const float mw = ui.buttonWidth(move, true);
         if (keepers && session.volumes.size() > 1 && ui.button(idOf("moveselected"), {bar.x + bar.w - w - mw - 19, bar.y + 9, mw, 34}, move, ButtonKind::Normal, icon::Move, session.canDelete())) {
@@ -609,6 +649,12 @@ void App::history(RectF r) {
         });
 }
 
+static std::wstring exePath() {
+    wchar_t p[1024];
+    const DWORD n = GetModuleFileNameW(nullptr, p, 1024);
+    return {p, n};
+}
+
 // --- settings ---------------------------------------------------------------------------------
 
 void App::settings(RectF r) {
@@ -616,7 +662,7 @@ void App::settings(RectF r) {
     auto& s = session.settings;
     bool changed = false;
     const RectF body{r.x, top, r.w + 14, r.h - top};
-    const float offset = ui.beginScroll(idOf("settings"), body, 660 + 34 * float(std::max<size_t>(1, s.excluded.size())), settingsScroll_);
+    const float offset = ui.beginScroll(idOf("settings"), body, 822 + 34 * float(std::max<size_t>(1, s.excluded.size())), settingsScroll_);
     float y = top - offset;
     const auto choice = [&](S title, std::initializer_list<std::wstring> options, int current, S hint = S::Count) {
         const float h = hint == S::Count ? 64.f : 86.f;
@@ -676,6 +722,26 @@ void App::settings(RectF r) {
             if (ui.button(idOf("include", i), {c.x + c.w - rw - 16, ry + 1, rw, 28}, tr(S::Remove))) removed = i;
         }
         if (removed != SIZE_MAX) session.include(removed);
+        y += c.h + 12;
+    }
+    {
+        const float text = g.paragraph(tr(S::SetAiHint), 0, 0, r.w - 36, Font::Small, ui.theme->dim, false);
+        const RectF c{r.x, y, r.w, 44 + text + 60};
+        ui.card(c);
+        g.text(tr(S::SetAi), {c.x + 18, c.y + 10, c.w - 36, 28}, Font::Strong, ui.theme->text);
+        g.paragraph(tr(S::SetAiHint), c.x + 18, c.y + 40, c.w - 36, Font::Small, ui.theme->dim);
+        float x = c.x + 18;
+        const auto copy = [&](int which, S label, const std::function<std::wstring()>& what) {
+            const std::wstring_view shown = tr(copied_ == which ? S::Copied : label);
+            const float w = ui.buttonWidth(tr(label));
+            if (ui.button(idOf("copymcp", uint64_t(which)), {x, c.y + 50 + text, w, 34}, shown) && host.copy) host.copy(what()), copied_ = which;
+            x += w + 10;
+        };
+        copy(1, S::CopyClaudeCode, [] { return L"claude mcp add --scope user dilim -- \"" + exePath() + L"\" --mcp"; });
+        copy(2, S::CopyMcpJson, [] {
+            const Json server = Json::object({{"command", exePath()}, {"args", [] { Json a = Json::array(); a.add("--mcp"); return a; }()}});
+            return toWide(Json::object({{"mcpServers", Json::object({{"dilim", server}})}}).write());
+        });
         y += c.h + 12;
     }
     g.icon(icon::Shield, {r.x + 16, y + 2, 20, 22}, ui.theme->good);

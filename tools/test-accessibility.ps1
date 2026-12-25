@@ -15,7 +15,10 @@ try {
 
     Open-Page 'Files'
     (Get-Pattern (Get-Control Edit '*') Value).SetValue('windows-test')
-    Assert 'the search lists the file as one row' (Get-Control Button 'windows-test.vhdx*47.0 GB')
+    Assert 'the search shows the file in its folder' ((Get-Control Button 'windows-test.vhdx*47.0 GB*') -and (Get-Control Button 'Virtual machines*'))
+    (Get-Pattern (Get-Control RadioButton 'List') SelectionItem).Select()
+    Assert 'the list shows only the file' (Wait-For { (Find-Control Button 'windows-test.vhdx*47.0 GB*') -and -not (Find-Control Button 'Virtual machines*') } 'the list')
+    (Get-Pattern (Get-Control RadioButton 'Folders') SelectionItem).Select()
 
     Open-Page 'Memory'
     Push-Button 'Close'
@@ -44,6 +47,11 @@ try {
     Assert 'the result of the move is shown' (Get-Control Text '1 items moved to the other disk*')
     Push-Button 'Close'
     Assert 'the moved file is no longer suggested' (Wait-For { (Find-Control TabItem 'Cleanup') -and -not (Find-Control CheckBox 'phone-backup.zip') } 'the list without the file')
+
+    Push-Button 'Suggested by AI*'
+    Assert 'proposals of an assistant are never ticked' ((Get-Pattern (Get-Control CheckBox 'Screen recordings') Toggle).Current.ToggleState -eq 'Off')
+    Push-Button 'Clear list'
+    Assert 'the proposals can be cleared' (Wait-For { -not (Find-Control CheckBox 'Screen recordings') } 'an empty list')
 } finally {
     if ($own) { Stop-Process $own }
 }

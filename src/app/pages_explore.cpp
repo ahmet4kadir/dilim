@@ -7,18 +7,34 @@
 
 namespace dilim {
 
-void App::addRows(uint16_t tree, NodeId id, uint16_t depth) {
-    rows_.push_back({{tree, id}, depth});
-    const auto& t = *session.ready[tree]->tree;
-    if (!t.isDir(id) || !expanded_.contains(key({tree, id})) || depth > 400) return;
-    for (const NodeId c : t.childrenBySize(id)) addRows(tree, c, uint16_t(depth + 1));
+uint64_t App::shownBytes(const TreeView& v, NodeRef r) const {
+    const auto& t = session.tree(r);
+    if (browsing(v) && t.isDir(r.node) && session.files.filter.narrows()) return r.tree < session.files.folders.size() ? session.files.folders[r.tree].bytes[t.dirIndex(r.node)] : 0;
+    return t.node(r.node).alloc;
 }
-void App::updateRows() {
-    if (!rowsDirty_ && rowsGeneration_ == session.generation) return;
-    rows_.clear();
-    for (uint16_t i = 0; i < session.ready.size(); ++i) addRows(i, 0, 0);
-    rowsGeneration_ = session.generation;
-    rowsDirty_ = false;
+uint32_t App::shownFiles(const TreeView& v, NodeRef r) const {
+    const auto& t = session.tree(r);
+    if (browsing(v) && t.isDir(r.node) && session.files.filter.narrows()) return r.tree < session.files.folders.size() ? session.files.folders[r.tree].count[t.dirIndex(r.node)] : 0;
+    return t.fileCount(r.node);
+}
+
+void App::addRows(TreeView& v, NodeRef ref, uint16_t depth) {
+    v.rows.push_back({ref, depth});
+    const auto& t = session.tree(ref);
+    if (!t.isDir(ref.node) || !v.expanded.contains(key(ref)) || depth > 400) return;
+    for (const NodeId c : browsing(v) ? browse(session.forest(), session.files, ref) : t.childrenBySize(ref.node)) addRows(v, {ref.tree, c}, uint16_t(depth + 1));
+}
+void App::toggle(TreeView& v, NodeRef r) {
+    v.dirty = true;
+    if (v.expanded.erase(key(r))) return;
+    v.expanded.insert(key(r));
+    // Folders that only hold one other folder open along with it.
+    while (browsing(v)) {
+        const auto inside = browse(session.forest(), session.files, r);
+        if (inside.size() != 1 || !session.tree(r).isDir(inside[0])) break;
+        r.node = inside[0];
+        v.expanded.insert(key(r));
+    }
 }
 
 void App::zoomTo(NodeRef r) {
@@ -26,10 +42,10 @@ void App::zoomTo(NodeRef r) {
     if (r.node != kNoNode) selectInTree(r);
 }
 void App::selectInTree(NodeRef r) {
-    selected_ = r;
+    tree_.selected = r;
     const auto& t = session.tree(r);
-    for (NodeId p = t.node(r.node).parent; p != kNoNode; p = t.node(p).parent) expanded_.insert(key({r.tree, p}));
-    rowsDirty_ = revealSelected_ = true;
+    for (NodeId p = t.node(r.node).parent; p != kNoNode; p = t.node(p).parent) tree_.expanded.insert(key({r.tree, p}));
+    tree_.dirty = tree_.reveal = true;
 }
 
 void App::explore(RectF r) {
@@ -71,27 +87,32 @@ void App::explore(RectF r) {
         split_ = std::clamp((ui.in.x - 6 - body.x) / body.w, 0.25f, 0.75f);
         ui.wantsResize = true;
     }
-    treePane({body.x, body.y, left, body.h});
+    treePane({body.x, body.y, left, body.h}, idOf("tree"), tree_);
     treemapPane({body.x + left + 12, body.y, body.w - left - 12, body.h});
     legend({body.x, body.y + body.h + 10, body.w, 20});
 }
 
-void App::treePane(RectF r) {
+void App::treePane(RectF r, Id id, TreeView& v) {
     ui.card(r);
-    updateRows();
+    const bool files = browsing(v);
+    if (v.dirty) {
+        v.rows.clear();
+        for (uint16_t i = 0; i < session.ready.size(); ++i)
+            if (!files || ((session.files.filter.tree < 0 || session.files.filter.tree == i) && shownFiles(v, {i, 0}))) addRows(v, {i, 0}, 0);
+        v.dirty = false;
+    }
+    auto& rows_ = v.rows;
+    auto& selected_ = v.selected;
     int selected = -1;
     if (selected_.node != kNoNode)
         for (size_t i = 0; i < rows_.size(); ++i)
             if (rows_[i].ref == selected_) selected = int(i);
 
-    const auto toggle = [&](NodeRef ref) {
-        if (!expanded_.erase(key(ref))) expanded_.insert(key(ref));
-        rowsDirty_ = true;
-    };
-    if (ui.enabled && !rows_.empty() && ui.in.key) {
+    const bool typing = files && ui.focusedId() == idOf("search") && ui.in.key != VK_DOWN && ui.in.key != VK_UP;
+    if (ui.enabled && !rows_.empty() && ui.in.key && !typing) {
         const int last = int(rows_.size()) - 1;
         int next = selected;
-        const bool open = selected >= 0 && expanded_.contains(key(rows_[size_t(selected)].ref));
+        const bool open = selected >= 0 && v.expanded.contains(key(rows_[size_t(selected)].ref));
         switch (ui.in.key) {
         case VK_DOWN: next = std::min(last, selected + 1); break;
         case VK_UP: next = std::max(0, selected - 1); break;
@@ -100,11 +121,11 @@ void App::treePane(RectF r) {
         case VK_NEXT: next = std::min(last, selected + 15); break;
         case VK_PRIOR: next = std::max(0, selected - 15); break;
         case VK_RIGHT:
-            if (selected >= 0 && !open) toggle(rows_[size_t(selected)].ref);
+            if (selected >= 0 && !open) toggle(v, rows_[size_t(selected)].ref);
             else next = std::min(last, selected + 1);
             break;
         case VK_LEFT:
-            if (selected >= 0 && open) toggle(rows_[size_t(selected)].ref);
+            if (selected >= 0 && open) toggle(v, rows_[size_t(selected)].ref);
             else if (selected >= 0 && rows_[size_t(selected)].depth > 0)
                 for (next = selected; next > 0 && rows_[size_t(next)].depth >= rows_[size_t(selected)].depth;) --next;
             break;
@@ -112,22 +133,22 @@ void App::treePane(RectF r) {
         if (next != selected && next >= 0) {
             selected = next;
             selected_ = rows_[size_t(next)].ref;
-            revealSelected_ = true;
+            v.reveal = true;
         }
     }
     const float visible = r.h - 40;
-    if (revealSelected_ && selected >= 0) {
+    if (v.reveal && selected >= 0) {
         const float top = float(selected) * 30;
-        if (top < treeScroll_.y) treeScroll_.y = top - 60;
-        if (top + 30 > treeScroll_.y + visible) treeScroll_.y = top - visible / 2;
-        revealSelected_ = false;
+        if (top < v.scroll.y) v.scroll.y = top - 60;
+        if (top + 30 > v.scroll.y + visible) v.scroll.y = top - visible / 2;
+        v.reveal = false;
     }
 
     const bool wide = r.w > 520;
     std::vector<Column> columns{{S::ColName, 1}, {S::ColShare, 78}, {S::ColSize, 84, Align::Right}};
     if (wide) columns.push_back({S::ColFiles, 76, Align::Right}), columns.push_back({S::ColModified, 94, Align::Right});
     const int clicked = table(
-        idOf("tree"), inset(r, 2, 2), columns, rows_.size(), treeScroll_,
+        id, inset(r, 2, 2), columns, rows_.size(), v.scroll,
         [&](size_t i, int column, RectF c) {
             const Row& row = rows_[i];
             const auto& t = session.tree(row.ref);
@@ -138,14 +159,14 @@ void App::treePane(RectF r) {
                 float x = c.x + std::min(float(row.depth) * 16, c.w * 0.6f);
                 const RectF arrow{x - 6, c.y, 20, c.h};
                 if (dir && t.dir(row.ref.node).childCount) {
-                    g.icon(expanded_.contains(key(row.ref)) ? icon::Down : icon::Right, arrow, ui.theme->dim, true);
-                    if (ui.hover(arrow) && ui.in.pressed) toggle(row.ref);
+                    g.icon(v.expanded.contains(key(row.ref)) ? icon::Down : icon::Right, arrow, ui.theme->dim, true);
+                    if (!files && ui.hover(arrow) && ui.in.pressed) toggle(v, row.ref);
                 }
                 x += 18;
                 const wchar_t glyph = row.ref.node == 0 ? icon::Drive : (n.flags & kLink) ? icon::Link : (n.flags & kDenied) ? icon::Lock : (n.flags & kCloud) ? icon::Cloud : dir ? icon::Folder : icon::File;
                 g.icon(glyph, {x, c.y, 18, c.h}, dir ? ui.theme->dim : categoryColor(n.category));
                 std::wstring label = t.name(row.ref.node);
-                if (const auto& v = session.ready[row.ref.tree]->volume; row.ref.node == 0 && !v.label.empty()) label += L"  " + v.label;
+                if (const auto& disk = session.ready[row.ref.tree]->volume; row.ref.node == 0 && !disk.label.empty()) label += L"  " + disk.label;
                 S flag = S::Count;
                 if (n.flags & kLink) flag = S::FlagLink;
                 else if (n.flags & kHardLinkDup) flag = S::FlagHardLink;
@@ -161,13 +182,13 @@ void App::treePane(RectF r) {
                 break;
             }
             case 1: {
-                const uint64_t whole = row.ref.node == 0 ? uint64_t(n.alloc) : uint64_t(t.node(n.parent).alloc);
-                const double f = whole ? double(uint64_t(n.alloc)) / double(whole) : 0;
+                const uint64_t mine = shownBytes(v, row.ref), whole = row.ref.node == 0 ? mine : shownBytes(v, {row.ref.tree, n.parent});
+                const double f = whole ? double(mine) / double(whole) : 0;
                 ui.bar({c.x - 4, c.y + 12, c.w + 8, 6}, f, dir ? ui.theme->accent : categoryColor(n.category));
                 break;
             }
-            case 2: g.text(formatSize(n.alloc), c, Font::Body, ui.theme->text, Align::Right); break;
-            case 3: g.text(dir ? formatCount(t.fileCount(row.ref.node)) : L"", c, Font::Small, ui.theme->dim, Align::Right); break;
+            case 2: g.text(formatSize(shownBytes(v, row.ref)), c, Font::Body, ui.theme->text, Align::Right); break;
+            case 3: g.text(dir ? formatCount(shownFiles(v, row.ref)) : L"", c, Font::Small, ui.theme->dim, Align::Right); break;
             case 4: g.text(formatDate(t.newest(row.ref.node)), c, Font::Small, ui.theme->dim, Align::Right); break;
             }
         },
@@ -178,6 +199,11 @@ void App::treePane(RectF r) {
         selected);
     if (clicked >= 0 && size_t(clicked) < rows_.size()) {
         const NodeRef ref = rows_[size_t(clicked)].ref;
+        if (files) {
+            selected_ = ref;
+            if (session.tree(ref).isDir(ref.node)) toggle(v, ref);
+            return;
+        }
         const float arrow = r.x + 12 + std::min(float(rows_[size_t(clicked)].depth) * 16, 1000.f);
         const bool onArrow = ui.in.x >= arrow - 6 && ui.in.x < arrow + 14;
         if (selected_ == ref && !onArrow && session.tree(ref).isDir(ref.node)) zoomTo(ref);
@@ -279,9 +305,9 @@ void App::treemapPane(RectF r) {
     if (SUCCEEDED(mapBitmap_->GetBitmap(&image)))
         g.target()->DrawBitmap(image.Get(), D2D1_RECT_F{r.x, r.y, r.x + wanted.w, r.y + wanted.h}, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
 
-    if (selected_.node != kNoNode)
+    if (tree_.selected.node != kNoNode)
         for (const auto& c : cells_)
-            if (c.ref == selected_ && !c.rest) g.stroke({r.x + c.rect.x, r.y + c.rect.y, c.rect.w - 1, c.rect.h - 1}, ui.theme->text, 3, 2);
+            if (c.ref == tree_.selected && !c.rest) g.stroke({r.x + c.rect.x, r.y + c.rect.y, c.rect.w - 1, c.rect.h - 1}, ui.theme->text, 3, 2);
     if (!ui.hover(r)) return;
     const auto* hit = hitTest(cells_, ui.in.x - r.x, ui.in.y - r.y);
     if (!hit) return;

@@ -100,6 +100,8 @@ public:
     bool isDir(NodeId id) const { return nodes_[id].flags & kDir; }
     bool alive(NodeId id) const { return !(nodes_[id].flags & kDeleted); }
     const DirInfo& dir(NodeId id) const { return dirs_[nodes_[id].atimeOrDir]; }
+    uint32_t dirIndex(NodeId id) const { return nodes_[id].atimeOrDir; }  // dense, folders only
+    size_t dirCount() const { return dirs_.size(); }
     uint32_t fileCount(NodeId id) const { return isDir(id) ? dir(id).fileCount : 1; }
     uint32_t newest(NodeId id) const { return isDir(id) ? dir(id).newest : nodes_[id].mtime; }
     uint32_t atime(NodeId id) const { return isDir(id) ? 0 : nodes_[id].atimeOrDir; }

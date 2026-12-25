@@ -9,34 +9,6 @@
 #include "../platform/environment.h"
 
 namespace dilim {
-namespace {
-
-std::wstring environmentVariable(const wchar_t* name) {
-    wchar_t buf[1024];
-    const DWORD n = GetEnvironmentVariableW(name, buf, 1024);
-    return n && n < 1024 ? std::wstring(buf, n) : std::wstring();
-}
-std::wstring dataFolder() {
-    if (auto d = environmentVariable(L"DILIM_DATA"); !d.empty()) return d;  // development
-    PWSTR p = nullptr;
-    std::wstring r;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) r = std::wstring(p) + L"\\Dilim";
-    CoTaskMemFree(p);
-    return r;
-}
-std::shared_ptr<const Environment> loadEnvironment(const Forest& forest, std::vector<std::wstring> excluded) {
-    struct Com {
-        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        ~Com() {
-            if (SUCCEEDED(hr)) CoUninitialize();
-        }
-    } com;
-    KnownPaths known = loadKnownPaths();
-    known.excluded = std::move(excluded);
-    return std::make_shared<const Environment>(Environment{Protection(std::move(known)), loadUsageIndex(), loadInstalledApps(), loadBins(forest), unixNow()});
-}
-
-}  // namespace
 
 Session::Session(bool isDemo, std::function<void()> wake)
     : demo(isDemo), elevated(isElevated()), store(dataFolder()), settings(isDemo ? Settings{} : store.loadSettings()), wake_(std::move(wake)),
@@ -46,6 +18,7 @@ Session::Session(bool isDemo, std::function<void()> wake)
         if (!v.removable) chosen.insert(v.root);
     if (demo)
         for (auto& s : demo::history(unixNow())) demoSnapshots_[std::to_wstring(demoSnapshots_.size())] = std::move(s);
+    if (demo) demoProposals_ = demo::proposals();
 }
 
 Session::~Session() {
@@ -212,7 +185,8 @@ void Session::analyze() {
     analyzing = !ready.empty();
     if (!analyzing) return;
     stopAnalysis_ = std::make_shared<std::atomic<bool>>(false);
-    start([this, trees = trees(), stop = stopAnalysis_, days = settings.unusedDays, excluded = settings.excluded, gen = generation, isDemo = demo] {
+    proposalsStamp_ = store.proposalsStamp();
+    start([this, trees = trees(), stop = stopAnalysis_, days = settings.unusedDays, excluded = settings.excluded, gen = generation, isDemo = demo, proposals = demo ? demoProposals_ : store.proposals()] {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         const Forest forest = raw(trees);
         auto summary = std::make_shared<TypeSummary>(summarizeTypes(forest));
@@ -232,6 +206,7 @@ void Session::analyze() {
         if (*stop) return;
         const RuleInput in{forest, &env->protection, &env->usage, env->apps, env->bins, env->now, days, stop.get()};
         auto found = std::make_shared<std::vector<Suggestion>>(findSuggestions(in));
+        for (auto& s : fromProposals(in, proposals)) found->push_back(std::move(s));
         post([this, found, env, gen] {
             if (gen != generation) return;
             environment_ = env;
@@ -251,7 +226,8 @@ uint64_t Session::groupBytes(Group g) const {
 uint64_t Session::bytesUpTo(Risk worst) const {
     uint64_t sum = 0;
     for (const auto& s : suggestions)
-        if (s.risk <= worst && s.action != Action::CopyCommand) sum += s.bytes;
+        // The assistant may name what a rule already found; count that once.
+        if (s.risk <= worst && s.group != Group::Ai && s.action != Action::CopyCommand) sum += s.bytes;
     return sum;
 }
 std::vector<const Suggestion*> Session::selection() const {
@@ -261,16 +237,58 @@ std::vector<const Suggestion*> Session::selection() const {
     return v;
 }
 
+void Session::refreshProposals() {
+    // While analyzing, the analysis brings them along.
+    if (analyzing || ready.empty() || !environment_ || deleting) return;
+    const uint64_t stamp = demo ? 0 : store.proposalsStamp();
+    if (!demo && stamp == proposalsStamp_) return;
+    proposalsStamp_ = stamp;
+    start([this, trees = trees(), env = environment_, gen = generation, proposals = demo ? demoProposals_ : store.proposals()] {
+        RuleInput in;
+        in.forest = raw(trees);
+        in.protection = &env->protection;
+        in.usage = &env->usage;
+        in.apps = env->apps;
+        in.now = env->now;
+        auto found = std::make_shared<std::vector<Suggestion>>(fromProposals(in, proposals));
+        post([this, found, gen] {
+            if (gen != generation || analyzing) return;
+            replaceGroup(Group::Ai, std::move(*found));
+        });
+    });
+}
+void Session::dismissProposal(const std::wstring& path) {
+    if (demo) std::erase_if(demoProposals_, [&](const auto& p) { return path.empty() || equalsIgnoreCase(p.path, path); });
+    else store.dropProposal(path);
+    refreshProposals();
+}
+
+// Swaps the suggestions of one group; the rest keeps its selection.
+void Session::replaceGroup(Group g, std::vector<Suggestion> with) {
+    std::set<std::wstring> ticked;
+    for (size_t i = suggestions.size(); i-- > 0;)
+        if (suggestions[i].group == g) {
+            if (selected[i]) ticked.insert(suggestions[i].location);
+            suggestions.erase(suggestions.begin() + ptrdiff_t(i));
+            selected.erase(selected.begin() + ptrdiff_t(i));
+        }
+    for (auto& s : with) {
+        selected.push_back(ticked.contains(s.location));
+        suggestions.push_back(std::move(s));
+    }
+}
+
 void Session::runQuery() {
     if (stopQuery_) *stopQuery_ = true;
     querying = !ready.empty();
     if (!querying) return;
     stopQuery_ = std::make_shared<std::atomic<bool>>(false);
     start([this, trees = trees(), stop = stopQuery_, f = filter] {
-        auto r = std::make_shared<QueryResult>(query(raw(trees), f, 2000, stop.get()));
+        auto r = std::make_shared<QueryResult>(query(raw(trees), f, 2000, stop.get(), true));
         post([this, r, stop] {
             if (*stop) return;
             files = std::move(*r);
+            ++queryNumber;
             querying = false;
         });
     });
@@ -297,13 +315,7 @@ void Session::findDuplicates() {
             if (duplicateSearch == progress) duplicateSearch.reset();
             if (gen != generation || progress->cancel) return;
             duplicatesDone = true;
-            for (size_t i = suggestions.size(); i-- > 0;)
-                if (suggestions[i].group == Group::Duplicates) {
-                    suggestions.erase(suggestions.begin() + ptrdiff_t(i));
-                    selected.erase(selected.begin() + ptrdiff_t(i));
-                }
-            for (auto& s : *found) suggestions.push_back(std::move(s));
-            selected.resize(suggestions.size(), 0);
+            replaceGroup(Group::Duplicates, std::move(*found));
         });
     });
 }

@@ -15,6 +15,7 @@
 #include <stdexcept>
 
 #include "../core/text.h"
+#include "../mcp/server.h"
 #include "../platform/volumes.h"
 #include "accessible.h"
 #include "app.h"
@@ -29,7 +30,7 @@ constexpr UINT kWrite = WM_APP + 3;     // lParam = std::wstring*, owned by the 
 constexpr UINT_PTR kTimer = 1;
 
 struct Options {
-    bool demo = false;
+    bool demo = false, mcp = false;
     std::vector<std::wstring> scan;
     std::wstring capture;  // write one PNG and exit
     int page = 0, group = -1, theme = -1, language = -1, width = 1280, height = 800;
@@ -43,6 +44,7 @@ Options parseCommandLine() {
         const std::wstring_view s = a[i];
         const auto value = [&] { return i + 1 < n ? std::wstring(a[++i]) : std::wstring(); };
         if (s == L"--demo") o.demo = true;
+        else if (s == L"--mcp") o.mcp = true;
         else if (s == L"--scan") o.scan.push_back(value());
         else if (s == L"--capture") o.capture = value();
         else if (s == L"--page") o.page = std::clamp(_wtoi(value().c_str()), 0, int(Page::Count) - 1);
@@ -215,6 +217,9 @@ private:
             return 0;
         }
         case WM_ERASEBKGND: return 1;
+        case WM_ACTIVATE:
+            if (LOWORD(w) != WA_INACTIVE) session_.refreshProposals();
+            break;
         case WM_SIZE:
             updateTimer();
             invalidate();
@@ -436,6 +441,34 @@ private:
     unsigned timer_ = 0;  // milliseconds, 0 = off
 };
 
+// Serves an AI assistant over standard input and output, without a window.
+int assist(bool isDemo) {
+    setLanguage(Language::English);
+    const auto store = std::make_shared<const Store>(dataFolder());
+    mcp::Sources s = mcp::realSources(store);
+    if (isDemo) {
+        s.volumes = demo::volumes;
+        s.scan = [](const std::wstring& root, ScanProgress&) {
+            if (root.size() > 3) throw std::runtime_error("the demo only has whole disks");
+            ScanResult r;
+            r.tree = demo::disk(root, unixNow());
+            r.finishedAt = unixNow();
+            return r;
+        };
+        s.environment = [](const Forest&) { return std::make_shared<const Environment>(demo::environment(unixNow())); };
+        s.health = demo::health;
+        s.history = [](const std::wstring& root) {
+            auto all = demo::history(unixNow());
+            std::erase_if(all, [&](const auto& x) { return !equalsIgnoreCase(x.root, root); });
+            std::reverse(all.begin(), all.end());
+            return all;
+        };
+        s.propose = [](const std::vector<Proposal>& p) { return p.size(); };  // kept nowhere
+    }
+    mcp::Toolbox tools(std::move(s));
+    return mcp::serve(tools);
+}
+
 // Renders one page of the demo data into a PNG without opening a window.
 int capture(const Options& o) {
     const HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -491,11 +524,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int show) {
     exposeCloudPlaceholders();
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     int code = 1;
+    bool quiet = false;  // nobody is there to close a message
     try {
         const Options o = parseCommandLine();
-        code = o.capture.empty() ? MainWindow(o).run(show) : capture(o);
+        quiet = o.mcp;
+        if (o.mcp) code = assist(o.demo);
+        else code = o.capture.empty() ? MainWindow(o).run(show) : capture(o);
     } catch (const std::exception& e) {
-        MessageBoxA(nullptr, e.what(), "Dilim", MB_ICONERROR);
+        if (!quiet) MessageBoxA(nullptr, e.what(), "Dilim", MB_ICONERROR);
     }
     if (SUCCEEDED(com)) CoUninitialize();
     return code;

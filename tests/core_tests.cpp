@@ -221,6 +221,40 @@ TEST_SUITE("query") {
         CHECK(types.bytes[int(Category::Archives)] == 0);
         CHECK(types.bytes[int(Category::Video)] == 700);
     }
+    TEST_CASE("inside one folder, and as a tree") {
+        FakeDisk c(L"C:\\"), d(L"D:\\");
+        c.file(L"a\\deep\\one.zip", 500);
+        c.file(L"a\\two.zip", 300);
+        c.file(L"a\\note.txt", 900);
+        c.file(L"b\\three.zip", 2000);
+        c.file(L"c\\big.iso", 9000);
+        d.file(L"four.zip", 100);
+        const auto tc = c.build();
+        const auto td = d.build();
+        const Forest f{tc.get(), td.get()};
+        const auto names = [&](const QueryResult& r, const wchar_t* folder) {
+            std::wstring out;
+            for (const NodeId id : browse(f, r, {0, tc->find(folder)})) out += std::wstring(tc->name(id)) + L" ";
+            return out;
+        };
+        Filter q;
+        q.under = {0, tc->find(L"C:\\a")};
+        CHECK(query(f, q, 10).count == 3);
+        q.text = L"zip";
+        CHECK(query(f, q, 10).bytes == 800);
+        q.under = {};
+        const auto r = query(f, q, 10, nullptr, true);
+        REQUIRE(r.folders.size() == 2);
+        CHECK(r.folders[0].bytes[tc->dirIndex(0)] == 2800);
+        CHECK(r.folders[0].count[tc->dirIndex(tc->find(L"C:\\a"))] == 2);
+        CHECK(r.folders[1].bytes[td->dirIndex(0)] == 100);
+        CHECK(names(r, L"C:\\") == L"b a ");  // largest match first; "c" has none
+        CHECK(names(r, L"C:\\a") == L"deep two.zip ");
+        const auto all = query(f, {}, 10, nullptr, true);
+        CHECK(all.folders.empty());  // the tree itself has these totals
+        CHECK(names(all, L"C:\\") == L"c b a ");
+        CHECK(names(all, L"C:\\a") == L"deep note.txt two.zip ");
+    }
 }
 
 TEST_SUITE("history") {

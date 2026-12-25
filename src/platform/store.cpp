@@ -3,15 +3,34 @@
 #include <algorithm>
 #include <map>
 
+#include "../core/json.h"
 #include "../core/text.h"
 #include "environment.h"
 
 namespace dilim {
 namespace {
 constexpr size_t kKeepPerDisk = 40;
+
+// Held while the list of proposals is read, changed and written back.
+class ProposalLock {
+public:
+    ProposalLock() : h_(CreateMutexW(nullptr, FALSE, L"Local\\DilimProposals")) {
+        if (h_) WaitForSingleObject(h_, 2000);
+    }
+    ~ProposalLock() {
+        if (!h_) return;
+        ReleaseMutex(h_);
+        CloseHandle(h_);
+    }
+    ProposalLock(const ProposalLock&) = delete;
+    ProposalLock& operator=(const ProposalLock&) = delete;
+
+private:
+    HANDLE h_;
+};
 }
 
-Store::Store(std::wstring folder) : folder_(std::move(folder)), history_(folder_ + L"\\history") {}
+Store::Store(std::wstring folder) : folder_(std::move(folder)), history_(folder_ + L"\\history"), proposals_(folder_ + L"\\ai-suggestions.json") {}
 
 Settings Store::loadSettings() const {
     Settings s;
@@ -35,6 +54,7 @@ Settings Store::loadSettings() const {
     s.theme = get("theme", 0, 0, 2);
     s.gentle = get("gentle", 1, 0, 1) != 0;
     s.unusedDays = static_cast<uint32_t>(get("unusedDays", 180, 30, 3650));
+    s.filesAsList = get("filesAsList", 0, 0, 1) != 0;
     s.width = get("width", s.width, 640, 10000);
     s.height = get("height", s.height, 480, 10000);
     return s;
@@ -48,6 +68,7 @@ void Store::saveSettings(const Settings& s) const {
     put("theme", s.theme);
     put("gentle", s.gentle);
     put("unusedDays", int(s.unusedDays));
+    put("filesAsList", s.filesAsList);
     put("width", s.width);
     put("height", s.height);
     for (const auto& e : s.excluded) t += "exclude=" + toWtf8(e) + "\n";
@@ -83,6 +104,44 @@ std::optional<Snapshot> Store::load(const Item& item) const { return parseSnapsh
 
 void Store::clearHistory() const {
     for (const auto& i : snapshots()) DeleteFileW(i.file.c_str());
+}
+
+std::vector<Proposal> Store::proposals() const {
+    std::vector<Proposal> out;
+    const auto file = Json::parse(readFile(proposals_, 1u << 20));
+    const Json* items = file ? file->find("items") : nullptr;
+    if (!items) return out;
+    for (const auto& i : items->items()) {
+        const Json *path = i.find("path"), *reason = i.find("reason"), *time = i.find("time");
+        if (!path || !path->isString() || out.size() >= kMaxProposals) continue;
+        out.push_back({path->wide(), reason ? reason->wide() : L"", time ? uint32_t(time->number()) : 0});
+    }
+    return out;
+}
+bool Store::saveProposals(const std::vector<Proposal>& list) const {
+    Json items = Json::array();
+    for (const auto& p : list) items.add(Json::object({{"path", p.path}, {"reason", p.reason}, {"time", p.time}}));
+    CreateDirectoryW(folder_.c_str(), nullptr);
+    return writeFile(proposals_, Json::object({{"items", std::move(items)}}).write());
+}
+size_t Store::addProposals(const std::vector<Proposal>& more) const {
+    const ProposalLock lock;
+    std::vector<Proposal> list = more;
+    for (auto& old : proposals())
+        if (list.size() < kMaxProposals && std::none_of(more.begin(), more.end(), [&](const auto& m) { return equalsIgnoreCase(m.path, old.path); })) list.push_back(std::move(old));
+    return saveProposals(list) ? list.size() : 0;
+}
+void Store::dropProposal(const std::wstring& path) const {
+    const ProposalLock lock;
+    auto list = proposals();
+    std::erase_if(list, [&](const auto& p) { return path.empty() || equalsIgnoreCase(p.path, path); });
+    if (list.empty()) DeleteFileW(proposals_.c_str());
+    else saveProposals(list);
+}
+uint64_t Store::proposalsStamp() const {
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(proposals_.c_str(), GetFileExInfoStandard, &a)) return 0;
+    return (uint64_t(a.ftLastWriteTime.dwHighDateTime) << 32) | a.ftLastWriteTime.dwLowDateTime;
 }
 
 }  // namespace dilim

@@ -91,19 +91,26 @@ private:
         NodeRef ref;
         uint16_t depth;
     };
+    struct TreeView {
+        std::unordered_set<uint64_t> expanded;
+        std::vector<Row> rows;
+        bool dirty = true, reveal = false;
+        NodeRef selected;
+        ScrollState scroll;
+    };
     uint64_t key(NodeRef r) const { return (uint64_t(session.ready[r.tree]->id) << 32) | r.node; }
-    void updateRows();
-    void addRows(uint16_t tree, NodeId id, uint16_t depth);
-    void treePane(RectF r);
+    void addRows(TreeView& v, NodeRef ref, uint16_t depth);
+    void treePane(RectF r, Id id, TreeView& v);
+    bool browsing(const TreeView& v) const { return &v == &filesTree_; }  // the one that follows the filter
+    uint64_t shownBytes(const TreeView& v, NodeRef r) const;
+    uint32_t shownFiles(const TreeView& v, NodeRef r) const;
+    void toggle(TreeView& v, NodeRef r);
     void treemapPane(RectF r);
     void drawTreemap(RectF r);
-    std::unordered_set<uint64_t> expanded_;
-    std::vector<Row> rows_;
-    uint32_t rowsGeneration_ = 0;
-    bool rowsDirty_ = true;
-    NodeRef selected_, zoom_;
-    bool revealSelected_ = false;
-    ScrollState treeScroll_;
+    TreeView tree_, filesTree_;
+    std::optional<Filter> filesTreeFilter_;  // the filter filesTree_ was opened for
+    uint32_t filesTreeQuery_ = 0;
+    NodeRef zoom_;
     float split_ = 0.46f;
     std::vector<TreemapCell> cells_;
     ComPtr<ID2D1BitmapRenderTarget> mapBitmap_;
@@ -118,6 +125,7 @@ private:
 
     ScrollState filesScroll_, typesScroll_, cleanupScroll_, historyScroll_, settingsScroll_, overviewScroll_, dialogScroll_, memoryScroll_, driversScroll_, healthScroll_, startupScroll_;
     bool microsoftDrivers_ = false;
+    int copied_ = 0;  // which MCP setup was copied last
     Page shownPage_ = Page::Count;
     // history
     int historyDisk_ = 0, historyBase_ = 1;

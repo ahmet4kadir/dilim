@@ -302,4 +302,29 @@ std::vector<BinInfo> loadBins(const Forest& forest) {
     return out;
 }
 
+std::wstring environmentVariable(const wchar_t* name) {
+    wchar_t buf[1024];
+    const DWORD n = GetEnvironmentVariableW(name, buf, 1024);
+    return n && n < 1024 ? std::wstring(buf, n) : std::wstring();
+}
+std::wstring dataFolder() {
+    if (auto d = environmentVariable(L"DILIM_DATA"); !d.empty()) return d;  // development
+    PWSTR p = nullptr;
+    std::wstring r;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p))) r = std::wstring(p) + L"\\Dilim";
+    CoTaskMemFree(p);
+    return r;
+}
+std::shared_ptr<const Environment> loadEnvironment(const Forest& forest, std::vector<std::wstring> excluded) {
+    struct Com {
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        ~Com() {
+            if (SUCCEEDED(hr)) CoUninitialize();
+        }
+    } com;
+    KnownPaths known = loadKnownPaths();
+    known.excluded = std::move(excluded);
+    return std::make_shared<const Environment>(Environment{Protection(std::move(known)), loadUsageIndex(), loadInstalledApps(), loadBins(forest), unixNow()});
+}
+
 }  // namespace dilim

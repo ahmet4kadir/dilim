@@ -7,7 +7,7 @@
 
 namespace dilim {
 
-enum class Group : uint8_t { Temp, Cache, Downloads, Duplicates, Developer, Unused, Games, Windows, Bin, Count };
+enum class Group : uint8_t { Temp, Cache, Downloads, Duplicates, Developer, Unused, Games, Windows, Bin, Ai, Count };
 enum class Risk : uint8_t { Safe, Low, Medium, High };
 enum class Action : uint8_t {
     Recycle,         // offer to move the items to the Recycle Bin
@@ -47,6 +47,12 @@ struct BinInfo {
     uint64_t items = 0, bytes = 0;
 };
 
+// "This could go", said by an AI assistant through the MCP server.
+struct Proposal {
+    std::wstring path, reason;
+    uint32_t time = 0;
+};
+
 struct RuleInput {
     Forest forest;
     const Protection* protection = nullptr;
@@ -60,6 +66,12 @@ struct RuleInput {
 
 // Suggestions, largest first within each group.
 std::vector<Suggestion> findSuggestions(const RuleInput& input);
+
+// The proposals that still exist and may be deleted, as suggestions.
+std::vector<Suggestion> fromProposals(const RuleInput& input, const std::vector<Proposal>& proposals);
+// Stricter than Protection: installed programs are not deleted as files.
+// S::Count means it may be proposed.
+S whyNotProposable(const Protection& protection, const std::vector<InstalledApp>& apps, std::wstring_view path);
 
 // Usage estimate for a single file of a scanned tree.
 UsageEstimate fileUsage(const FileTree& tree, NodeId file, bool accessAlive, const UsageIndex* index, uint32_t now);

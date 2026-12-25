@@ -76,6 +76,11 @@ jobs:
         timeout-minutes: 3
         run: ./tools/test-window.ps1 -Exe build/${{ matrix.config }}/Dilim.exe
 
+      - name: Ask as an AI assistant would
+        shell: powershell
+        timeout-minutes: 3
+        run: ./tools/test-mcp.ps1 -Exe build/${{ matrix.config }}/Dilim.exe
+
       - name: Build and test the installer
         if: matrix.config == 'release'
         shell: pwsh

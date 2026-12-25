@@ -36,10 +36,10 @@ S App::categoryName(Category c) {
 void App::frame(RectF area) {
     if (seenGeneration_ != session.generation) {
         seenGeneration_ = session.generation;
-        rowsDirty_ = true;
-        zoom_ = selected_ = {};
+        tree_.dirty = filesTree_.dirty = true;
+        zoom_ = tree_.selected = filesTree_.selected = {};
         historyLoaded_ = false;
-        for (uint16_t i = 0; i < session.ready.size(); ++i) expanded_.insert(key({i, 0}));
+        for (uint16_t i = 0; i < session.ready.size(); ++i) tree_.expanded.insert(key({i, 0}));
     }
     ui.beginFrame(area);
     g.fill(area, ui.theme->page);

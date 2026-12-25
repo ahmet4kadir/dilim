@@ -83,7 +83,9 @@ namespace dilim {
   X(Year1, L"1 year", L"1 yıldır") \
   X(Years2, L"2 years", L"2 yıldır") \
   X(MatchSummary, L"{0} files, {1} on disk", L"{0} dosya, diskte {1}") \
-  X(ShowingTop, L"Showing the largest {0}", L"En büyük {0} tanesi gösteriliyor") \
+  X(ShowingTop, L"the list shows the largest {0}", L"listede en büyük {0} tanesi var") \
+  X(FilesAsFolders, L"Folders", L"Klasörler") \
+  X(FilesAsList, L"List", L"Liste") \
   X(NoMatches, L"Nothing matches these filters.", L"Bu filtrelere uyan bir şey yok.") \
   /* types */ \
   X(ByCategory, L"By category", L"Kategoriye göre") \
@@ -98,6 +100,7 @@ namespace dilim {
   X(GroupUnused, L"Unused large files", L"Kullanılmayan dosyalar") \
   X(GroupGames, L"Unused games and apps", L"Kullanılmayan oyun/program") \
   X(GroupWindows, L"Windows leftovers", L"Windows kalıntıları") \
+  X(GroupAi, L"Suggested by AI", L"Yapay zekânın önerileri") \
   X(GroupBin, L"Recycle Bin", L"Geri Dönüşüm Kutusu") \
   X(RiskSafe, L"Safe", L"Güvenli") \
   X(RiskLow, L"Low risk", L"Düşük risk") \
@@ -144,6 +147,10 @@ namespace dilim {
   X(ReasonWindowsSetup, L"Left over from a Windows upgrade.", L"Bir Windows yükseltmesinden kalmış.") \
   X(ReasonWindowsUpdate, L"Downloaded updates. Windows downloads again what it still needs.", L"İndirilmiş güncellemeler. Windows gerekenleri yeniden indirir.") \
   X(ReasonWindowsDump, L"Memory contents saved after a blue screen. Only useful while investigating the crash.", L"Mavi ekrandan sonra kaydedilen bellek içeriği. Yalnızca çökme incelenirken işe yarar.") \
+  X(ReasonAi, L"\x201C{0}\x201D", L"\x201C{0}\x201D") \
+  X(AiHint, L"An assistant you connected thinks these can go. It only saw names, sizes and dates, never the contents. Check each one yourself.", L"Bağladığın yapay zekâ bunların silinebileceğini düşünüyor. Yalnızca ad, boyut ve tarihleri gördü, içeriği görmedi. Her birine kendin bak.") \
+  X(AiClear, L"Clear list", L"Listeyi temizle") \
+  X(AiDismiss, L"Remove from this list", L"Bu listeden çıkar") \
   X(NoteWindows, L"Dilim does not touch it. Windows' own Disk Cleanup removes it safely.", L"Dilim buna dokunmaz. Windows'un kendi Disk Temizleme aracı güvenle siler.") \
   X(ActionWindowsCleanup, L"Open Disk Cleanup", L"Disk Temizleme'yi aç") \
   X(NoteCloud, L"In OneDrive: deleting it here also deletes it from the cloud and your other devices.", L"OneDrive içinde: buradan silersen buluttan ve diğer cihazlarından da silinir.") \
@@ -186,6 +193,7 @@ namespace dilim {
   X(WhyNoBin, L"does not fit in the Recycle Bin", L"Geri Dönüşüm Kutusu'na sığmıyor") \
   X(WhyInUse, L"in use or no permission", L"kullanımda ya da izin yok") \
   X(WhyLastCopy, L"no unchanged copy would remain", L"değişmemiş bir kopya kalmazdı") \
+  X(WhyInstalled, L"belongs to an installed program; uninstall it instead", L"kurulu bir programa ait; onun yerine programı kaldır") \
   X(WhyExcluded, L"on your list of excluded folders", L"hariç tuttuğun klasörler arasında") \
   X(WhyOneDrive, L"in OneDrive, and moving it would remove it from the cloud", L"OneDrive içinde; taşınırsa buluttan silinirdi") \
   X(WhySteam, L"a Steam game, which Steam moves itself", L"Steam oyunu; bunu Steam kendisi taşır") \
@@ -342,7 +350,12 @@ namespace dilim {
   X(SetHistory, L"Scan history", L"Tarama geçmişi") \
   X(ClearHistory, L"Delete history", L"Geçmişi sil") \
   X(HistorySize, L"{0} scans, {1}", L"{0} tarama, {1}") \
-  X(SetPrivacy, L"Dilim has no background service, does not start with Windows and sends nothing anywhere. Only the driver check goes online, through Windows Update and only when you click it.", L"Dilim arka planda servis çalıştırmaz, Windows ile başlamaz ve hiçbir yere veri göndermez. Yalnızca sürücü denetimi, sen tıklayınca, Windows Update üzerinden internete çıkar.")
+  X(SetAi, L"AI assistants (MCP)", L"Yapay zekâ bağlantısı (MCP)") \
+  X(SetAiHint, L"An assistant such as Claude can look at your disks through Dilim and say what could go. It can only read names, sizes and dates; it cannot open, change or delete files. Its suggestions appear under Cleanup, and only you can delete. File and folder names are sent to the assistant you connect.", L"Claude gibi bir yapay zekâ, disklerine Dilim üzerinden bakıp nelerin silinebileceğini söyleyebilir. Yalnızca ad, boyut ve tarihleri okur; dosya açamaz, değiştiremez, silemez. Önerileri Temizlik sayfasında görünür, silmeyi yalnızca sen yaparsın. Dosya ve klasör adları, bağladığın yapay zekâya gönderilir.") \
+  X(CopyClaudeCode, L"Copy command for Claude Code", L"Claude Code komutunu kopyala") \
+  X(CopyMcpJson, L"Copy settings for other apps", L"Diğer uygulamalar için ayarı kopyala") \
+  X(Copied, L"Copied", L"Kopyalandı") \
+  X(SetPrivacy, L"Dilim has no background service, does not start with Windows and sends nothing anywhere. Only the driver check goes online, through Windows Update and only when you click it. An AI assistant sees file names only if you connect one.", L"Dilim arka planda servis çalıştırmaz, Windows ile başlamaz ve hiçbir yere veri göndermez. Yalnızca sürücü denetimi, sen tıklayınca, Windows Update üzerinden internete çıkar. Bir yapay zekâ, dosya adlarını yalnızca sen bağlarsan görür.")
 // clang-format on
 
 enum class S : uint16_t {

@@ -63,8 +63,8 @@ struct Builder {
             file(folder + L"\\" + n, uint64_t(double(total) * w[size_t(i)] / sum), a, 1 + random.below(a + 1));
         }
     }
-    std::shared_ptr<FileTree> build(const std::wstring& path) const {
-        auto t = std::make_shared<FileTree>(path);
+    std::unique_ptr<FileTree> build(const std::wstring& path) const {
+        auto t = std::make_unique<FileTree>(path);
         add(*t, 0, root);
         t->finish();
         return t;
@@ -173,7 +173,7 @@ std::vector<Volume> volumes() {
     return {make(L"C:\\", L"System", 476 * GB, 419 * GB, 1), make(L"D:\\", L"Media", 931 * GB, 663 * GB, 2)};
 }
 
-std::shared_ptr<FileTree> disk(const std::wstring& root, uint32_t now) {
+std::unique_ptr<FileTree> disk(const std::wstring& root, uint32_t now) {
     return (root == L"C:\\" ? diskC(now) : diskD(now)).build(root);
 }
 
@@ -265,6 +265,11 @@ std::vector<DriverInfo> drivers(uint32_t now) {
                         driver(L"Wi-Fi 6E Adapter", L"Net", L"Intel", L"23.40.0.4", 340), driver(L"Bluetooth Radio", L"Bluetooth", L"Intel", L"23.40.0.2", 352), driver(L"Gigabit Network Adapter", L"Net", L"Example Networks", L"10.68.815.2023", 610),
                         driver(L"Drawing Tablet", L"HIDClass", L"Example Pens", L"16.3.2.3", 1240), driver(L"Unknown USB device", L"USB", L"", L"", 0, 28), driver(L"NVMe Controller", L"SCSIAdapter", L"Microsoft", L"10.0.26100.1", 900)});
 }
+std::vector<Proposal> proposals() {
+    return {{L"C:\\Users\\alex\\Videos\\Screen recordings", L"Raw screen recordings. The edited film seems to be finished, so you can probably delete these.", 0},
+            {L"D:\\Virtual machines\\ubuntu-24.04-desktop-amd64.iso", L"An installer image. You can download it again from ubuntu.com.", 0}};
+}
+
 std::vector<DiskHealth> health() {
     DiskHealth ssd;
     ssd.model = L"Example NVMe SSD 500GB";

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "../src/mcp/tools.h"
 #include "../src/platform/deleter.h"
 #include "../src/platform/duplicates.h"
 #include "../src/platform/environment.h"
@@ -109,6 +110,50 @@ ScanResult scanFolder(const std::wstring& root) {
     return scan(root, {.allowMft = false, .gentle = false}, p);
 }
 }  // namespace
+
+TEST_SUITE("mcp") {
+    TEST_CASE("using every tool on a real folder changes nothing in it") {
+        const Sandbox box, data;
+        box.write(L"films\\old.mkv", std::string(300'000, 'x'));
+        box.write(L"cache\\a.tmp", std::string(70'000, 'y'));
+        // Dates are asked of each item itself: a folder listing shows them late.
+        const auto state = [&] {
+            std::vector<std::tuple<std::wstring, uint64_t, fs::file_time_type, std::string>> out;
+            for (const auto& e : fs::recursive_directory_iterator(box.root))
+                out.emplace_back(e.path().wstring(), e.is_directory() ? 0 : e.file_size(), fs::last_write_time(e.path()), e.is_directory() ? "" : readFile(e.path(), 1 << 20));
+            return out;
+        };
+        const auto before = state();
+        const auto store = std::make_shared<const Store>(data.root);
+        mcp::Toolbox tools(mcp::realSources(store));
+        const auto args = [&](const char* key, const std::wstring& v) { return Json::object({{key, v}}); };
+        const Json scan = tools.call("scan_disk", args("path", box.root));
+        REQUIRE(scan.find("status")->string() == "ready");
+        CHECK(scan.find("files")->number() == 2);
+        CHECK(tools.call("list_folder", args("path", box.root)).find("entries")->items().size() == 2);
+        CHECK(tools.call("find_files", args("extension", L"mkv")).find("matches")->number() == 1);
+        tools.call("list_disks", Json::object());
+        tools.call("file_types", Json::object());
+        tools.call("cleanup_suggestions", Json::object());
+        tools.call("disk_health", Json::object());
+        CHECK_THROWS_AS(tools.call("what_grew", args("disk", box.root.substr(0, 3))), mcp::ToolError);
+        Json item = args("path", box.root + L"\\films\\old.mkv"), items = Json::array(), call = Json::object();
+        item.set("reason", "old");
+        items.add(std::move(item));
+        call.set("items", std::move(items));
+        CHECK(tools.call("suggest_cleanup", call).find("listed")->items().size() == 1);
+        const auto after = state();
+        REQUIRE(after.size() == before.size());
+        for (size_t i = 0; i < after.size(); ++i) {
+            CHECK(std::get<0>(after[i]) == std::get<0>(before[i]));
+            CHECK(std::get<1>(after[i]) == std::get<1>(before[i]));
+            CHECK_MESSAGE(std::get<2>(after[i]) == std::get<2>(before[i]), toWtf8(std::get<0>(after[i])), " time moved by ", (std::get<2>(after[i]) - std::get<2>(before[i])).count(), " x100 ns");
+            CHECK(std::get<3>(after[i]) == std::get<3>(before[i]));
+        }
+        CHECK(box.binned().empty());
+        CHECK(store->proposals().size() == 1);
+    }
+}
 
 TEST_SUITE("platform") {
     TEST_CASE("scanning a folder with links, long paths and odd names") {
