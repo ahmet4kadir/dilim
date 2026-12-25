@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Dilim VERSION 0.1.0 LANGUAGES CXX RC)
+project(Dilim VERSION 0.2.0 LANGUAGES CXX RC)
 
 if(NOT MSVC)
   message(FATAL_ERROR "Dilim needs MSVC and the Windows SDK.")
